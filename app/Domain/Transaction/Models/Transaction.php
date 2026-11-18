@@ -9,6 +9,7 @@ use App\Domain\Partner\Models\WebhookDelivery;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Shared\Casts\MoneyCast;
+use App\Domain\Shared\Services\ReferenceGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,6 +24,7 @@ class Transaction extends Model
     protected $table = 'transactions';
 
     protected $fillable = [
+        'reference_no',
         'user_id',
         'product_id',
         'inquiry_id',
@@ -39,6 +41,15 @@ class Transaction extends Model
         'is_failover',
         'partner_id',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Transaction $transaction) {
+            if (empty($transaction->reference_no)) {
+                $transaction->reference_no = ReferenceGenerator::generateTransactionReference($transaction->created_at);
+            }
+        });
+    }
 
     protected $casts = [
         'amount_cents' => MoneyCast::class,
@@ -90,6 +101,11 @@ class Transaction extends Model
     public function webhookDeliveries(): HasMany
     {
         return $this->hasMany(WebhookDelivery::class);
+    }
+
+    public function supplierApiLogs(): HasMany
+    {
+        return $this->hasMany(\App\Domain\Ppob\Models\SupplierApiLog::class, 'transaction_id');
     }
 
     public function isPending(): bool

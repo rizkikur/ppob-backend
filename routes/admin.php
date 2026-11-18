@@ -20,6 +20,7 @@ use App\Domain\Admin\Http\Controllers\Provider\AdminCircuitBreakerController;
 use App\Domain\Admin\Http\Controllers\Provider\AdminProviderController;
 use App\Domain\Admin\Http\Controllers\Provider\AdminRoutingPriorityController;
 use App\Domain\Admin\Http\Controllers\Security\ConfirmPasswordController;
+use App\Domain\Admin\Http\Controllers\Traffic\AdminApiTrafficController;
 use App\Domain\Admin\Http\Controllers\Transaction\AdminTransactionController;
 use App\Domain\Admin\Http\Controllers\Transaction\AdminTransactionExportController;
 use App\Domain\Admin\Http\Controllers\Transaction\AdminTransactionRefundController;
@@ -220,6 +221,12 @@ $adminRoute->group(function () {
         Route::prefix('audit-logs')->name('audit_logs.')->group(function () {
             Route::get('/', [AdminAuditLogController::class, 'index'])->name('index');
             Route::get('/{auditLog}', [AdminAuditLogController::class, 'show'])->name('show');
+        });
+
+        // API Traffic Monitoring (System & Security)
+        Route::prefix('traffic-monitoring')->name('traffic.')->group(function () {
+            Route::get('/', [AdminApiTrafficController::class, 'index'])->name('index');
+            Route::get('/{id}', [AdminApiTrafficController::class, 'show'])->name('show');
         });
 
         // Profile & 2FA Setup (Self-Service)

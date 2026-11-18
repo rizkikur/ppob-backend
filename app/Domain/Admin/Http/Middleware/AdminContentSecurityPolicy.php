@@ -25,6 +25,7 @@ class AdminContentSecurityPolicy
 
         $cspHeader = "default-src 'self'; "
             ."script-src 'self' 'unsafe-eval' 'nonce-{$nonce}' https://cdn.jsdelivr.net; "
+            ."script-src-attr 'unsafe-inline'; "
             ."style-src 'self' 'unsafe-inline' https://fonts.bunny.net; "
             ."font-src 'self' https://fonts.bunny.net; "
             ."img-src 'self' data: https:; "

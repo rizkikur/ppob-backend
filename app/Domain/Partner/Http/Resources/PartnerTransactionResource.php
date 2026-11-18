@@ -19,6 +19,7 @@ class PartnerTransactionResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'reference_no' => $this->reference_no ?? (string) $this->id,
             'partner_id' => $this->partner_id,
             'sku_code' => $product ? $product->sku_code : null,
             'product_name' => $product ? $product->name : null,

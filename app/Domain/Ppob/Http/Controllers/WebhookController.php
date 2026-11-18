@@ -4,6 +4,7 @@ namespace App\Domain\Ppob\Http\Controllers;
 
 use App\Domain\Ppob\Models\ProcessedWebhookEvent;
 use App\Domain\Ppob\Services\PpobService;
+use App\Domain\Ppob\Services\SupplierLoggerService;
 use App\Domain\Shared\Http\ApiController;
 use App\Domain\Shared\Http\ApiResponse;
 use App\Domain\Transaction\Models\Transaction;
@@ -122,6 +123,15 @@ class WebhookController extends ApiController
             'payload' => $request->all(),
             'processed_at' => now(),
         ]);
+
+        SupplierLoggerService::logCallback(
+            (string) $source,
+            '/' . ltrim($request->path(), '/'),
+            $request->all(),
+            200,
+            $eventId,
+            $tx?->id
+        );
 
         return ApiResponse::success(['message' => 'Webhook berhasil diproses']);
     }

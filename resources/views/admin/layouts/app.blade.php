@@ -134,6 +134,13 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                     <span>Audit Trail Log</span>
                 </a>
+
+                {{-- API Traffic Monitoring --}}
+                <a href="{{ route('admin.traffic.index') }}"
+                   class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium {{ request()->routeIs('admin.traffic*') ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
+                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    <span>API Traffic Monitor</span>
+                </a>
             </nav>
 
             {{-- Sidebar Footer --}}
@@ -368,17 +375,28 @@
 
                 currentMain.style.opacity = '0.7';
                 setTimeout(() => {
+                    // Destroy old Alpine tree first before replacing DOM
+                    if (window.Alpine) {
+                        try {
+                            window.Alpine.destroyTree(currentMain);
+                        } catch (e) {}
+                    }
+
                     currentMain.innerHTML = newMain.innerHTML;
                     currentMain.className = newMain.className;
                     currentMain.style.opacity = '1';
 
-                    // Re-run inline scripts inside main
+                    // Re-run inline scripts inside main in global scope
                     const scripts = currentMain.querySelectorAll('script');
                     scripts.forEach(oldScript => {
-                        const newScript = document.createElement('script');
-                        Array.from(oldScript.attributes).forEach(attr => newScript.setAttribute(attr.name, attr.value));
-                        newScript.appendChild(document.createTextNode(oldScript.innerHTML));
-                        oldScript.parentNode.replaceChild(newScript, oldScript);
+                        const code = oldScript.textContent || oldScript.innerHTML;
+                        if (code && code.trim()) {
+                            try {
+                                (0, eval)(code);
+                            } catch (e) {
+                                console.error('Error executing inline script:', e);
+                            }
+                        }
                     });
 
                     // Re-initialize Alpine on the new main content
@@ -454,7 +472,7 @@
                 navigateTo(link.href, true);
             });
 
-            // 2. Pre-fetching on Hover
+            // 2. Pre-fetching on Intentional Hover (300ms delay agar tidak spam server saat cursor lewat)
             document.addEventListener('mouseover', (e) => {
                 const link = e.target.closest('a');
                 if (!isInternalAdminLink(link)) return;
@@ -463,7 +481,7 @@
                 clearTimeout(hoverTimeout);
                 hoverTimeout = setTimeout(() => {
                     prefetch(link.href);
-                }, 60);
+                }, 300);
             });
 
             document.addEventListener('mouseout', (e) => {

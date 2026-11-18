@@ -25,6 +25,8 @@ class ProductResource extends JsonResource
             'product_type' => $this->product_type,
             'sell_price' => $this->sellPrice?->toCents(),
             'sell_price_display' => $this->sellPrice?->format(),
+            'admin_fee' => $this->admin_fee_cents?->toCents() ?? 0,
+            'admin_fee_display' => $this->admin_fee_cents?->format() ?? 'Rp 0',
             'provider' => $this->relationLoaded('provider') ? $this->provider?->name : null,
             'category' => $this->relationLoaded('category') && $this->category ? new CategoryResource($this->category) : null,
             'is_active' => $this->is_active,

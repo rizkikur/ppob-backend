@@ -14,6 +14,7 @@ class TransactionResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'reference_no' => $this->reference_no ?? (string) $this->id,
             'product' => $this->product ? new ProductResource($this->product) : null,
             'customer_number' => $this->customer_number,
             'amount' => $this->amount_cents?->toCents(),

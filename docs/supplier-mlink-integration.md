@@ -217,3 +217,30 @@ Berdasarkan dokumen QA supplier, nomor-nomor berikut digunakan untuk pengujian o
    Ketika M-Link Gateway mengembalikan respon gagal atau pending, `ProviderErrorMappingService` mencocokkan field `body.rc` dengan database `provider_error_mappings`. Hasil mapping menentukan apakah sistem melakukan retry/failover (`is_retryable = true`) atau mengembalikan pesan kegagalan ramah pengguna kepada pelanggan.
 4. **Webhook Callback**:
    M-Link Gateway mengirimkan callback notifikasi ke endpoint `/api/callback/mlink`. `WebhookController` memverifikasi signature dan memperbarui status transaksi menjadi `SUCCESS` atau `FAILED` beserta pencatatan serial number.
+
+---
+
+## 8. Automation Testing CLI & Standarisasi `req_id`
+
+### A. Artisan Command Otomasi (`ppob:test-mlink`)
+Untuk memvalidasi integrasi secara cepat dan menyeluruh, jalankan:
+```bash
+# Uji seluruh skenario M-Link dalam Mode Simulasi QA Sandbox (Default)
+php artisan ppob:test-mlink
+
+# Hit HTTP sungguhan secara live/real-time ke endpoint server M-Link
+php artisan ppob:test-mlink --live
+
+# Filter per kategori produk
+php artisan ppob:test-mlink --scenario=pulsa
+php artisan ppob:test-mlink --scenario=pln
+php artisan ppob:test-mlink --scenario=ewallet
+php artisan ppob:test-mlink --scenario=balance
+```
+
+### B. Standarisasi `req_id` (Maksimal 20 Karakter)
+M-Link membatasi panjang string field `req_id` **maksimal 20 karakter**. Sistem menggunakan generator terpusat `App\Domain\Shared\Services\ReferenceGenerator`:
+- Format: `[PREFIX (3 char)] + [MIKRODETIK (13 char)] + [SEQUENCE (4 char: 0000-9999)]` = **Tepat 20 Karakter**.
+- Kapasitas: 10.000 transaksi/mikrodetik tanpa duplikasi ID (*Zero Collision*).
+- Panduan lengkap pengujian dapat dilihat di [mlink-automation-testing-guide.md](file:///c:/Users/R/Documents/project%20baru/laravel-project/docs/mlink-automation-testing-guide.md).
+

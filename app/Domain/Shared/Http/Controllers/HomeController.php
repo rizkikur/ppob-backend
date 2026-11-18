@@ -32,6 +32,7 @@ class HomeController extends ApiController
             ->map(function (Transaction $tx) {
                 return [
                     'id' => $tx->id,
+                    'reference_no' => $tx->reference_no ?? (string) $tx->id,
                     'sku_code' => $tx->product?->sku_code,
                     'product_name' => $tx->product?->name ?? 'Produk PPOB',
                     'customer_number' => $tx->customer_number,

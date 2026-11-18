@@ -32,7 +32,16 @@ class TransactionController extends ApiController
     {
         $data = $request->validated();
 
-        $product = Product::where('sku_code', $data['sku_code'])->first();
+        $skuCode = match ($data['sku_code']) {
+            'TELKOMSEL-5', 'TLS-5000' => 'TSEL5K',
+            'TELKOMSEL-10', 'TLS-10000' => 'TSEL10K',
+            'TELKOMSEL-20', 'TLS-20000' => 'TSEL20K',
+            'TELKOMSEL-50', 'TLS-50000' => 'TSEL50K',
+            'TELKOMSEL-100', 'TLS-100000' => 'TSEL100K',
+            default => $data['sku_code'],
+        };
+
+        $product = Product::where('sku_code', $skuCode)->first();
         if (! $product) {
             throw BusinessException::productNotFound($data['sku_code']);
         }
@@ -54,11 +63,17 @@ class TransactionController extends ApiController
         return $this->created(new TransactionResource($tx));
     }
 
-    public function show(Request $request, int $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $tx = Transaction::with(['product.provider', 'product.category'])
             ->where('user_id', $request->user()->id)
-            ->find($id);
+            ->where(function ($q) use ($id) {
+                if (is_numeric($id) && strlen($id) < 10) {
+                    $q->where('id', (int) $id);
+                }
+                $q->orWhere('reference_no', $id);
+            })
+            ->first();
 
         if (! $tx) {
             return ApiResponse::error('TRANSACTION_NOT_FOUND', 'Transaksi tidak ditemukan', 404);

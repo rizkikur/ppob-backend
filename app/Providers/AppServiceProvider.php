@@ -131,5 +131,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('view-audit-logs', function ($admin) {
             return $admin instanceof Admin;
         });
+
+        Gate::define('view-traffic-monitoring', function ($admin) {
+            return $admin instanceof Admin;
+        });
     }
 }

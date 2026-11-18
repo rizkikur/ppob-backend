@@ -72,11 +72,28 @@ class AdminTransactionController extends Controller
     public function stream(TransactionFilterRequest $request, \App\Domain\Transaction\Services\TransactionEventStreamer $streamer): \Symfony\Component\HttpFoundation\StreamedResponse
     {
         $filters = $request->validated();
-        $maxDuration = max(1, min(60, (int) $request->query('duration', 25)));
+        
+        // Di Windows dengan PHP CLI dev server (single-process), stream tidak boleh menahan loop 25 detik
+        // agar tidak memblokir request navigasi menu lain & mobile API.
+        $isCliServerWindows = (php_sapi_name() === 'cli-server' && PHP_OS_FAMILY === 'Windows');
+        $maxDuration = $isCliServerWindows ? 1 : max(1, min(60, (int) $request->query('duration', 25)));
 
-        $response = new \Symfony\Component\HttpFoundation\StreamedResponse(function () use ($filters, $streamer, $maxDuration) {
+        // Tutup lock session PHP segera agar request lain (klik menu, AJAX, mobile API) tidak tertahan
+        if ($request->hasSession()) {
+            $request->session()->save();
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $response = new \Symfony\Component\HttpFoundation\StreamedResponse(function () use ($filters, $streamer, $maxDuration, $isCliServerWindows) {
             if (ob_get_level() > 0) {
                 ob_end_clean();
+            }
+
+            // Beri tahu EventSource browser untuk auto-reconnect setelah 3 detik
+            if ($isCliServerWindows) {
+                echo "retry: 3000\n\n";
             }
 
             $lastSeq = (int) \Illuminate\Support\Facades\Cache::get('sse:event:seq', 0);
@@ -165,11 +182,14 @@ class AdminTransactionController extends Controller
             $transaction->provider_response
         );
 
+        $telemetry = app(\App\Domain\Transaction\Services\TransactionTelemetryService::class)->getTelemetry($transaction);
+
         return view('admin.transactions.show', [
             'transaction' => $transaction,
             'walletMutations' => $walletMutations,
             'auditLogs' => $auditLogs,
             'maskedProviderResponse' => $maskedProviderResponse,
+            'telemetry' => $telemetry,
         ]);
     }
 

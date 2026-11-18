@@ -55,7 +55,8 @@
                 </a>
                 <div>
                     <div class="flex items-center gap-2.5">
-                        <h1 class="text-2xl font-bold tracking-tight text-white">Transaksi #{{ $transaction->id }}</h1>
+                        <h1 class="text-2xl font-bold tracking-tight text-white select-all">Transaksi {{ $transaction->reference_no ?? '#'.$transaction->id }}</h1>
+                        <span class="text-xs text-slate-400 font-mono">(DB #{{ $transaction->id }})</span>
                         @php
                             $badgeClass = match($transaction->status) {
                                 'success' => 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
@@ -391,6 +392,9 @@
                         @endif
                     </div>
                 @endif
+
+                {{-- Raw Engine Telemetry Terminal (Log Klien, Log Supplier, Log Internal) --}}
+                @include('admin.transactions.components._raw_telemetry_terminal')
 
                 {{-- Lifecycle Timeline & Audit Trail --}}
                 @include('admin.transactions.components._lifecycle_timeline')

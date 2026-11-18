@@ -73,6 +73,7 @@ class AdminTransactionManagementService
             $query->where(function ($sub) use ($q) {
                 if (is_numeric($q)) {
                     $sub->orWhere('id', (int) $q);
+                    $sub->orWhere('reference_no', $q);
                     // Jika nomor HP Indonesia (awalan 08 atau 628), utamakan prefix match agar B-Tree index terpakai
                     if (str_starts_with($q, '08') || str_starts_with($q, '628')) {
                         $sub->orWhere('customer_number', 'like', "{$q}%");

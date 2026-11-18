@@ -3,6 +3,37 @@
 @section('title', 'Audit Trail & Log Aktivitas Admin')
 
 @section('content')
+<script nonce="{{ $csp_nonce ?? '' }}">
+    window.auditLogViewer = function auditLogViewer() {
+        return {
+            modalOpen: false,
+            currentLog: null,
+            copied: false,
+            showDetail(log) {
+                this.currentLog = log;
+                this.modalOpen = true;
+                this.copied = false;
+            },
+            copyPayload() {
+                const text = JSON.stringify(this.currentLog?.changes ?? {}, null, 2);
+                navigator.clipboard.writeText(text);
+                this.copied = true;
+                setTimeout(() => this.copied = false, 2000);
+            },
+            formatDate(dateStr) {
+                if (!dateStr) return '—';
+                const d = new Date(dateStr);
+                return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'medium' });
+            }
+        };
+    };
+
+    if (window.Alpine) {
+        try {
+            window.Alpine.data('auditLogViewer', window.auditLogViewer);
+        } catch (e) {}
+    }
+</script>
 <div class="space-y-6" x-data="auditLogViewer()">
     {{-- Header Section --}}
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -324,29 +355,5 @@
     </div>
 </div>
 
-<script>
-    function auditLogViewer() {
-        return {
-            modalOpen: false,
-            currentLog: null,
-            copied: false,
-            showDetail(log) {
-                this.currentLog = log;
-                this.modalOpen = true;
-                this.copied = false;
-            },
-            copyPayload() {
-                const text = JSON.stringify(this.currentLog?.changes ?? {}, null, 2);
-                navigator.clipboard.writeText(text);
-                this.copied = true;
-                setTimeout(() => this.copied = false, 2000);
-            },
-            formatDate(dateStr) {
-                if (!dateStr) return '—';
-                const d = new Date(dateStr);
-                return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'medium' });
-            }
-        }
-    }
-</script>
+
 @endsection

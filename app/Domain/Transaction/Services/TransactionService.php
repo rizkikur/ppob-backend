@@ -91,8 +91,15 @@ class TransactionService
             $sellPrice = $inquiry->totalAmount();
             $amount = $inquiry->amount_cents;
         } else {
-            // Untuk prepaid: amount dari klien diabaikan, harga dari server
-            $amount = $product->base_price_cents ?? $sellPrice;
+            // Untuk prepaid: jika kategori emoney dan ada custom amount (open denom)
+            if ($clientAmount !== null && $clientAmount > 0 && ($product->category?->slug === 'emoney' || str_contains($product->sku_code, 'OPEN'))) {
+                $amount = Money::fromCents($clientAmount);
+                $adminFee = $product->admin_fee_cents ?? Money::fromCents(100000); // Admin fee Rp 1.000
+                $sellPrice = $amount->add($adminFee);
+            } else {
+                // Untuk prepaid biasa: amount dari klien diabaikan, harga dari server
+                $amount = $product->base_price_cents ?? $sellPrice;
+            }
         }
 
         // Resolusi supplier & failover routing (ADR-004 & ADR-005)

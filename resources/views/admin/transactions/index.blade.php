@@ -1,187 +1,7 @@
 <x-admin.layouts.app>
-    <div x-data="transactionTableManager()" x-init="initManager()" class="space-y-6">
-        {{-- Flash Alerts --}}
-        @if(session('success'))
-            <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                    <span>{{ session('success') }}</span>
-                </div>
-                <button type="button" @click="$el.parentElement.remove()" class="text-emerald-400/70 hover:text-emerald-400">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
-            </div>
-        @endif
-
-        @if(session('error'))
-            <div class="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                    <span>{{ session('error') }}</span>
-                </div>
-                <button type="button" @click="$el.parentElement.remove()" class="text-rose-400/70 hover:text-rose-400">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
-            </div>
-        @endif
-
-        {{-- Page Header --}}
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-                <h1 class="text-2xl font-bold tracking-tight text-white">Manajemen & Monitoring Transaksi</h1>
-                <p class="mt-1 text-sm text-slate-400">Kelola riwayat transaksi PPOB, pantau status upstream, dan lakukan intervensi operasional.</p>
-            </div>
-            <div class="flex items-center gap-2">
-                <a href="{{ route('admin.dashboard') }}"
-                   class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 text-slate-300 hover:text-white text-xs font-semibold transition-all">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                    <span>Ke Dashboard</span>
-                </a>
-            </div>
-        </div>
-
-        {{-- Filter & Search Bar --}}
-        @include('admin.transactions.components._filter_bar')
-
-        {{-- Transactions Table Container for AJAX & Live Auto-Refresh --}}
-        <div id="transaction-table-container" class="relative z-10" style="position: relative; z-index: 10;">
-            {{-- Instant Shimmer / Spinner Loading Overlay (0ms perceived latency) --}}
-            <div x-show="isFetching" x-cloak
-                 class="absolute inset-0 z-20 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center rounded-2xl transition-all">
-                <div class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-slate-900 border border-indigo-500/40 text-indigo-300 text-xs font-semibold shadow-2xl">
-                    <svg class="w-4 h-4 animate-spin text-indigo-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                    <span>Memperbarui data transaksi...</span>
-                </div>
-            </div>
-
-            @include('admin.transactions.components._transaction_table')
-        </div>
-
-        {{-- Floating Async Export Status Toast (Live Progress) --}}
-        <div x-show="activeExportJob" x-cloak
-             x-transition:enter="transition ease-out duration-300"
-             x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-             x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-             x-transition:leave="transition ease-in duration-200"
-             x-transition:leave-start="opacity-100 translate-y-0"
-             x-transition:leave-end="opacity-0 translate-y-4"
-             class="fixed bottom-6 right-6 z-50 max-w-sm w-full bg-slate-900/95 border border-slate-700/80 rounded-2xl p-4 shadow-2xl backdrop-blur-md">
-            <div class="flex items-start justify-between gap-3">
-                <div class="flex items-center gap-2.5">
-                    <template x-if="activeExportJob?.status === 'processing' || activeExportJob?.status === 'pending'">
-                        <svg class="w-5 h-5 text-indigo-400 animate-spin shrink-0" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                    </template>
-                    <template x-if="activeExportJob?.status === 'completed'">
-                        <div class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                        </div>
-                    </template>
-                    <template x-if="activeExportJob?.status === 'failed'">
-                        <div class="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        </div>
-                    </template>
-                    <div>
-                        <h4 class="text-xs font-semibold text-white" x-text="activeExportJob?.status === 'completed' ? 'Export CSV Selesai!' : (activeExportJob?.status === 'failed' ? 'Export Gagal' : 'Memproses Export Data...')"></h4>
-                        <p class="text-[11px] text-slate-400 truncate max-w-[200px]" x-text="activeExportJob?.filename"></p>
-                    </div>
-                </div>
-                <button type="button" @click="dismissExportToast()" class="text-slate-400 hover:text-white">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
-            </div>
-
-            {{-- Progress Bar --}}
-            <div x-show="activeExportJob?.status !== 'completed' && activeExportJob?.status !== 'failed'" class="mt-3">
-                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
-                    <span x-text="activeExportJob?.total_rows > 0 ? (activeExportJob?.processed_rows + ' / ' + activeExportJob?.total_rows + ' baris') : 'Menyiapkan antrean...'"></span>
-                    <span x-text="activeExportJob?.progress_pct + '%'"></span>
-                </div>
-                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                    <div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300" :style="'width: ' + activeExportJob?.progress_pct + '%'"></div>
-                </div>
-            </div>
-
-            {{-- Download action when completed --}}
-            <div x-show="activeExportJob?.status === 'completed'" class="mt-3 flex items-center justify-between">
-                <span class="text-[11px] text-slate-400" x-text="activeExportJob?.formatted_size"></span>
-                <a :href="activeExportJob?.download_url"
-                   @click="dismissExportToast()"
-                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-lg shadow-emerald-600/30 transition-all">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                    <span>Unduh CSV Sekarang</span>
-                </a>
-            </div>
-
-            {{-- Error message if failed --}}
-            <div x-show="activeExportJob?.status === 'failed'" class="mt-2 text-[11px] text-rose-400" x-text="activeExportJob?.error_message"></div>
-        </div>
-
-        {{-- Recent Exports Modal --}}
-        <div x-show="recentExportsModalOpen" x-cloak
-             class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
-            <div @click.outside="recentExportsModalOpen = false"
-                 class="w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-5 space-y-4">
-                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                    <div class="flex items-center gap-2">
-                        <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        <h3 class="text-sm font-bold text-white">Riwayat Unduhan Export Transaksi (24 Jam)</h3>
-                    </div>
-                    <button type="button" @click="recentExportsModalOpen = false" class="text-slate-400 hover:text-white">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                    </button>
-                </div>
-
-                {{-- Loading --}}
-                <div x-show="loadingRecent" class="py-6 text-center text-xs text-slate-400">
-                    <svg class="w-5 h-5 animate-spin mx-auto text-indigo-400 mb-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                    <span>Memuat riwayat export...</span>
-                </div>
-
-                {{-- Empty List --}}
-                <div x-show="!loadingRecent && recentExports.length === 0" class="py-6 text-center text-xs text-slate-400">
-                    Belum ada file export transaksi yang dibuat dalam 24 jam terakhir.
-                </div>
-
-                {{-- List --}}
-                <div x-show="!loadingRecent && recentExports.length > 0" class="space-y-2 max-h-72 overflow-y-auto pr-1">
-                    <template x-for="exp in recentExports" :key="exp.id">
-                        <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3">
-                            <div class="min-w-0 flex-1">
-                                <p class="text-xs font-semibold text-slate-200 truncate" x-text="exp.filename"></p>
-                                <p class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
-                                    <span x-text="exp.created_at"></span>
-                                    <span>•</span>
-                                    <span x-text="exp.total_rows + ' baris'"></span>
-                                    <span>•</span>
-                                    <span x-text="exp.formatted_size"></span>
-                                </p>
-                            </div>
-                            <div>
-                                <template x-if="exp.is_completed">
-                                    <a :href="exp.download_url"
-                                       class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition-all">
-                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                                        <span>Unduh</span>
-                                    </a>
-                                </template>
-                                <template x-if="!exp.is_completed && !exp.is_failed">
-                                    <span class="px-2 py-1 rounded bg-slate-800 text-[10px] text-slate-400">Diproses</span>
-                                </template>
-                                <template x-if="exp.is_failed">
-                                    <span class="px-2 py-1 rounded bg-rose-500/20 text-[10px] text-rose-400">Gagal</span>
-                                </template>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-            </div>
-        </div>
-    </div>
-
     {{-- Transaction Table Manager Script (Clean URL, AJAX Filter & Pagination) --}}
     <script nonce="{{ $csp_nonce ?? '' }}">
-        function transactionTableManager() {
+        window.transactionTableManager = function transactionTableManager() {
             return {
                 liveEnabled: false,
                 eventSource: null,
@@ -194,6 +14,10 @@
                 recentExportsModalOpen: false,
                 recentExports: [],
                 loadingRecent: false,
+
+                init() {
+                    this.initManager();
+                },
 
                 initManager() {
                     // 1. Dukungan tombol Back / Forward browser
@@ -561,5 +385,190 @@
                 }
             };
         }
+        if (window.Alpine) {
+            try {
+                window.Alpine.data('transactionTableManager', window.transactionTableManager);
+            } catch (e) {}
+        }
     </script>
+
+    <div x-data="transactionTableManager()" class="space-y-6">
+        {{-- Flash Alerts --}}
+        @if(session('success'))
+            <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <span>{{ session('success') }}</span>
+                </div>
+                <button type="button" @click="$el.parentElement.remove()" class="text-emerald-400/70 hover:text-emerald-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+        @endif
+
+        @if(session('error'))
+            <div class="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    <span>{{ session('error') }}</span>
+                </div>
+                <button type="button" @click="$el.parentElement.remove()" class="text-rose-400/70 hover:text-rose-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+        @endif
+
+        {{-- Page Header --}}
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight text-white">Manajemen & Monitoring Transaksi</h1>
+                <p class="mt-1 text-sm text-slate-400">Kelola riwayat transaksi PPOB, pantau status upstream, dan lakukan intervensi operasional.</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="{{ route('admin.dashboard') }}"
+                   class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 text-slate-300 hover:text-white text-xs font-semibold transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                    <span>Ke Dashboard</span>
+                </a>
+            </div>
+        </div>
+
+        {{-- Filter & Search Bar --}}
+        @include('admin.transactions.components._filter_bar')
+
+        {{-- Transactions Table Container for AJAX & Live Auto-Refresh --}}
+        <div id="transaction-table-container" class="relative z-10" style="position: relative; z-index: 10;">
+            {{-- Instant Shimmer / Spinner Loading Overlay (0ms perceived latency) --}}
+            <div x-show="isFetching" x-cloak
+                 class="absolute inset-0 z-20 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center rounded-2xl transition-all">
+                <div class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-slate-900 border border-indigo-500/40 text-indigo-300 text-xs font-semibold shadow-2xl">
+                    <svg class="w-4 h-4 animate-spin text-indigo-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    <span>Memperbarui data transaksi...</span>
+                </div>
+            </div>
+
+            @include('admin.transactions.components._transaction_table')
+        </div>
+
+        {{-- Floating Async Export Status Toast (Live Progress) --}}
+        <div x-show="activeExportJob" x-cloak
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+             x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+             x-transition:leave="transition ease-in duration-200"
+             x-transition:leave-start="opacity-100 translate-y-0"
+             x-transition:leave-end="opacity-0 translate-y-4"
+             class="fixed bottom-6 right-6 z-50 max-w-sm w-full bg-slate-900/95 border border-slate-700/80 rounded-2xl p-4 shadow-2xl backdrop-blur-md">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <template x-if="activeExportJob?.status === 'processing' || activeExportJob?.status === 'pending'">
+                        <svg class="w-5 h-5 text-indigo-400 animate-spin shrink-0" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    </template>
+                    <template x-if="activeExportJob?.status === 'completed'">
+                        <div class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        </div>
+                    </template>
+                    <template x-if="activeExportJob?.status === 'failed'">
+                        <div class="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </div>
+                    </template>
+                    <div>
+                        <h4 class="text-xs font-semibold text-white" x-text="activeExportJob?.status === 'completed' ? 'Export CSV Selesai!' : (activeExportJob?.status === 'failed' ? 'Export Gagal' : 'Memproses Export Data...')"></h4>
+                        <p class="text-[11px] text-slate-400 truncate max-w-[200px]" x-text="activeExportJob?.filename"></p>
+                    </div>
+                </div>
+                <button type="button" @click="dismissExportToast()" class="text-slate-400 hover:text-white">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            {{-- Progress Bar --}}
+            <div x-show="activeExportJob?.status !== 'completed' && activeExportJob?.status !== 'failed'" class="mt-3">
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                    <span x-text="activeExportJob?.total_rows > 0 ? (activeExportJob?.processed_rows + ' / ' + activeExportJob?.total_rows + ' baris') : 'Menyiapkan antrean...'"></span>
+                    <span x-text="activeExportJob?.progress_pct + '%'"></span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300" :style="'width: ' + activeExportJob?.progress_pct + '%'"></div>
+                </div>
+            </div>
+
+            {{-- Download action when completed --}}
+            <div x-show="activeExportJob?.status === 'completed'" class="mt-3 flex items-center justify-between">
+                <span class="text-[11px] text-slate-400" x-text="activeExportJob?.formatted_size"></span>
+                <a :href="activeExportJob?.download_url"
+                   @click="dismissExportToast()"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-lg shadow-emerald-600/30 transition-all">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span>Unduh CSV Sekarang</span>
+                </a>
+            </div>
+
+            {{-- Error message if failed --}}
+            <div x-show="activeExportJob?.status === 'failed'" class="mt-2 text-[11px] text-rose-400" x-text="activeExportJob?.error_message"></div>
+        </div>
+
+        {{-- Recent Exports Modal --}}
+        <div x-show="recentExportsModalOpen" x-cloak
+             class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+            <div @click.outside="recentExportsModalOpen = false"
+                 class="w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <h3 class="text-sm font-bold text-white">Riwayat Unduhan Export Transaksi (24 Jam)</h3>
+                    </div>
+                    <button type="button" @click="recentExportsModalOpen = false" class="text-slate-400 hover:text-white">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                {{-- Loading --}}
+                <div x-show="loadingRecent" class="py-6 text-center text-xs text-slate-400">
+                    <svg class="w-5 h-5 animate-spin mx-auto text-indigo-400 mb-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    <span>Memuat riwayat export...</span>
+                </div>
+
+                {{-- Empty List --}}
+                <div x-show="!loadingRecent && (!recentExports || recentExports.length === 0)" class="py-6 text-center text-xs text-slate-400">
+                    Belum ada file export transaksi yang dibuat dalam 24 jam terakhir.
+                </div>
+
+                {{-- List --}}
+                <div x-show="!loadingRecent && (recentExports && recentExports.length > 0)" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                    <template x-for="exp in (recentExports || [])" :key="exp.id">
+                        <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3">
+                            <div class="min-w-0 flex-1">
+                                <p class="text-xs font-semibold text-slate-200 truncate" x-text="exp.filename"></p>
+                                <p class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                                    <span x-text="exp.created_at"></span>
+                                    <span>•</span>
+                                    <span x-text="exp.total_rows + ' baris'"></span>
+                                    <span>•</span>
+                                    <span x-text="exp.formatted_size"></span>
+                                </p>
+                            </div>
+                            <div>
+                                <template x-if="exp.is_completed">
+                                    <a :href="exp.download_url"
+                                       class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition-all">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                        <span>Unduh</span>
+                                    </a>
+                                </template>
+                                <template x-if="!exp.is_completed && !exp.is_failed">
+                                    <span class="px-2 py-1 rounded bg-slate-800 text-[10px] text-slate-400">Diproses</span>
+                                </template>
+                                <template x-if="exp.is_failed">
+                                    <span class="px-2 py-1 rounded bg-rose-500/20 text-[10px] text-rose-400">Gagal</span>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </div>
 </x-admin.layouts.app>

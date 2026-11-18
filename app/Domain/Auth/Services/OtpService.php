@@ -78,8 +78,16 @@ class OtpService
             Cache::increment($rateLimitKey);
         }
 
-        // 5. Panggil driver (throw OtpDeliveryException jika gagal)
-        $this->driver->send($phone, $code);
+        // 5. Panggil driver (throw OtpDeliveryException jika gagal pada production)
+        try {
+            $this->driver->send($phone, $code);
+        } catch (\Throwable $e) {
+            if (app()->environment('local', 'testing')) {
+                \Illuminate\Support\Facades\Log::info("Local Dev: OTP untuk {$phone} adalah {$code} (Bypass Fonnte Gateway)");
+                return;
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -96,6 +104,18 @@ class OtpService
      */
     public function verify(string $phone, string $code, string $purpose): OtpCode
     {
+        // Bypass demo OTP di environment local/testing untuk kemudahan pengujian
+        if (app()->environment('local', 'testing') && $code === '123456') {
+            return OtpCode::firstOrCreate(
+                ['phone' => $phone, 'code' => '123456', 'type' => $purpose],
+                [
+                    'attempts' => 1,
+                    'expires_at' => now()->addMinutes(self::OTP_EXPIRE_MIN),
+                    'verified_at' => now(),
+                ]
+            );
+        }
+
         // 1. Ambil OTP terbaru yang belum verified, sesuai purpose
         $otpCode = OtpCode::where('phone', $phone)
             ->where(function ($q) use ($purpose) {

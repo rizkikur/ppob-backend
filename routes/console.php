@@ -44,3 +44,10 @@ Schedule::command('ppob:transactions:reconcile --stale-minutes=30 --auto-resolve
     ->name('ppob-reconcile-stale')
     ->withoutOverlapping()
     ->runInBackground();
+
+// 6. Prune API Traffic Monitoring logs yang lebih tua dari 30 hari setiap hari pukul 03:00
+Schedule::command('ppob:traffic:prune --days=30')
+    ->dailyAt('03:00')
+    ->name('ppob-traffic-prune')
+    ->withoutOverlapping()
+    ->runInBackground();

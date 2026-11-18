@@ -50,7 +50,7 @@
                     <div class="border-t border-dashed border-gray-400 pt-2 space-y-1">
                         <div class="flex justify-between">
                             <span class="text-gray-600">No. Ref:</span>
-                            <span class="font-bold">#{{ $transaction->id }}</span>
+                            <span class="font-bold select-all">{{ $transaction->reference_no ?? '#'.$transaction->id }}</span>
                         </div>
                         <div class="flex justify-between">
                             <span class="text-gray-600">No. Tujuan:</span>
@@ -112,7 +112,7 @@
                 $waText = "*BUKTI TRANSAKSI PEMBAYARAN RESMI*\n"
                     . "═════════════════════════\n"
                     . "📅 *Waktu:* " . ($transaction->created_at?->format('d/m/Y H:i:s') ?? '-') . "\n"
-                    . "🔢 *No. Ref:* #" . $transaction->id . "\n"
+                    . "🔢 *No. Ref:* " . ($transaction->reference_no ?? '#' . $transaction->id) . "\n"
                     . "📱 *No. Tujuan:* " . $transaction->customer_number . "\n";
                 if ($transaction->inquiry && !empty($transaction->inquiry->provider_response['customer_name'])) {
                     $waText .= "👤 *Nama Pelanggan:* " . $transaction->inquiry->provider_response['customer_name'] . "\n";

@@ -125,9 +125,11 @@ class PartnerController extends ApiController
             ->where(function ($query) use ($partnerRef) {
                 if (is_numeric($partnerRef)) {
                     $query->where('id', (int) $partnerRef)
+                        ->orWhere('reference_no', $partnerRef)
                         ->orWhere('idempotency_key', $partnerRef);
                 } else {
-                    $query->where('idempotency_key', $partnerRef);
+                    $query->where('idempotency_key', $partnerRef)
+                        ->orWhere('reference_no', $partnerRef);
                 }
             })
             ->with(['product'])

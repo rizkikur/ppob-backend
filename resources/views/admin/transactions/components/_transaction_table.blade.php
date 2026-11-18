@@ -26,7 +26,8 @@
                     <tr data-trx-id="{{ $trx->id }}" class="hover:bg-slate-700/30 transition-colors group">
                         {{-- ID & Waktu / SLA --}}
                         <td class="py-3.5 px-3.5 whitespace-nowrap">
-                            <div class="font-mono text-xs font-bold text-indigo-400">#{{ $trx->id }}</div>
+                            <div class="font-mono text-xs font-bold text-indigo-400 select-all" title="Nomor Referensi Transaksi">{{ $trx->reference_no ?? '#'.$trx->id }}</div>
+                            <div class="font-mono text-[10px] text-slate-500">DB ID: #{{ $trx->id }}</div>
                             <div class="text-[11px] text-slate-400">{{ $trx->created_at?->format('d M Y H:i:s') }}</div>
                             <div class="inline-flex items-center gap-1 mt-0.5 text-[10px] font-mono text-slate-500">
                                 <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>

@@ -90,11 +90,15 @@ class ProductController extends ApiController
         }
 
         $user = $request->user();
+        $categoryCode = $request->input('category');
 
         $products = Product::with(['provider', 'category'])
             ->active()
             ->where('provider_id', $provider->id)
             ->where('product_type', Product::TYPE_PREPAID)
+            ->when($categoryCode, function ($q, $cat) {
+                $q->whereHas('category', fn ($c) => $c->where('code', $cat));
+            })
             ->orderBy('base_price_cents')
             ->get()
             ->map(fn ($p) => new ProductResource($p, $this->pricingService->getPriceForUser($p, $user)));

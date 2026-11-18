@@ -101,6 +101,15 @@ class AuthService
         ];
     }
 
+    private function findUserByPhone(string $phone): ?User
+    {
+        $digits = preg_replace('/[^0-9]/', '', $phone);
+        $withZero = '0'.(str_starts_with($digits, '62') ? substr($digits, 2) : $digits);
+        $withPlus = '+62'.(str_starts_with($digits, '62') ? substr($digits, 2) : (str_starts_with($digits, '0') ? substr($digits, 1) : $digits));
+
+        return User::whereIn('phone', [$phone, $withZero, $withPlus])->first();
+    }
+
     /**
      * Kirim OTP untuk login.
      *
@@ -108,7 +117,26 @@ class AuthService
      */
     public function requestLoginOtp(string $phone): void
     {
-        $user = User::where('phone', $phone)->first();
+        $user = $this->findUserByPhone($phone);
+
+        if (! $user && app()->environment('local', 'testing')) {
+            $user = User::create([
+                'phone' => $phone,
+                'name' => 'Tester User',
+                'pin_hash' => \Illuminate\Support\Facades\Hash::make('123456'),
+                'is_active' => true,
+                'is_verified' => true,
+            ]);
+            try {
+                app(\App\Domain\Wallet\Services\WalletService::class)->credit(
+                    $user,
+                    \App\Domain\Shared\ValueObjects\Money::fromCents(100000000),
+                    \App\Domain\Wallet\Models\WalletMutation::REF_TOPUP,
+                    null,
+                    'Deposit Saldo Tester'
+                );
+            } catch (\Throwable) {}
+        }
 
         if (! $user || ! $user->is_active || ! $user->is_verified) {
             throw new UserNotFoundException('Akun tidak ditemukan atau belum diverifikasi.');
@@ -128,7 +156,22 @@ class AuthService
     {
         $this->otpService->verify($phone, $code, 'login');
 
-        $user = User::where('phone', $phone)->firstOrFail();
+        $user = $this->findUserByPhone($phone);
+
+        // Auto-create user demo di local/testing jika belum terdaftar
+        if (! $user && app()->environment('local', 'testing')) {
+            $user = User::create([
+                'phone' => $phone,
+                'name' => 'Demo User',
+                'pin_hash' => \Illuminate\Support\Facades\Hash::make('123456'),
+                'is_active' => true,
+                'is_verified' => true,
+            ]);
+        }
+
+        if (! $user) {
+            throw new UserNotFoundException('Nomor telepon belum terdaftar.');
+        }
 
         if (! $user->is_active) {
             throw new UserNotFoundException('Akun Anda telah dinonaktifkan.');

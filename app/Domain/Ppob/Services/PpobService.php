@@ -77,7 +77,18 @@ class PpobService
         }
 
         try {
-            $result = $driver->pay($customerNumber, $product->sku_code, $amount, $transactionRef);
+            $supplierSku = $product->sku_code;
+            if ($actualProvider) {
+                $route = \App\Domain\Ppob\Models\ProductSupplierRoute::where('product_id', $product->id)
+                    ->where('provider_id', $actualProvider->id)
+                    ->where('is_active', true)
+                    ->first();
+                if ($route && ! empty($route->supplier_sku)) {
+                    $supplierSku = $route->supplier_sku;
+                }
+            }
+
+            $result = $driver->pay($customerNumber, $supplierSku, $amount, $transactionRef);
 
             if (($result['status'] ?? '') === 'failed') {
                 $cb->recordFailure($providerCode);
