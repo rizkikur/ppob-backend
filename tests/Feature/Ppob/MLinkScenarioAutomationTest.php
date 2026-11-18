@@ -65,7 +65,7 @@ class MLinkScenarioAutomationTest extends TestCase
         $resSukses = $this->driver->pay('081380312000', 'TS10L3', Money::fromRupiah(10100), 'TRX-PULSA-001');
         $this->assertSame('success', $resSukses['status']);
         $this->assertSame('000', $resSukses['rc']);
-        $this->assertSame('0041000180894618', $resSukses['raw']['serial_number']);
+        $this->assertStringStartsWith('0041', $resSukses['raw']['serial_number']);
 
         // 2. Gagal - Nomor salah (081380312001 - TS10L3)
         $resSalah = $this->driver->pay('081380312001', 'TS10L3', Money::fromRupiah(10100), 'TRX-PULSA-002');

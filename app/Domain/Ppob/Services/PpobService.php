@@ -25,7 +25,15 @@ class PpobService
      */
     public function inquiry(Product $product, string $customerNumber, ?Provider $provider = null): array
     {
-        $actualProvider = $provider ?? $product->provider;
+        $actualProvider = $provider;
+        if (! $actualProvider) {
+            try {
+                $route = app(\App\Domain\Ppob\Services\SupplierRoutingService::class)->resolve($product);
+                $actualProvider = $route->provider;
+            } catch (\Throwable) {
+                $actualProvider = $product->provider;
+            }
+        }
         if (! $actualProvider) {
             $product->loadMissing('provider');
             $actualProvider = $product->provider;
