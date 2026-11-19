@@ -23,6 +23,7 @@ class TransactionResource extends JsonResource
             'sell_price_display' => $this->sell_price_cents?->format(),
             'status' => $this->status,
             'provider_ref' => $this->provider_ref,
+            'serial_number' => $this->serial_number,
             'failure_reason' => $this->failure_reason,
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

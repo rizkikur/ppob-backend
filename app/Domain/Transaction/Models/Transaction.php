@@ -132,4 +132,41 @@ class Transaction extends Model
     {
         return $this->status === self::STATUS_REFUNDED;
     }
+
+    /**
+     * Serial Number resmi / Token PLN dari respon upstream provider.
+     */
+    public function getSerialNumberAttribute(): ?string
+    {
+        $resp = $this->provider_response;
+        if (! is_array($resp)) {
+            return null;
+        }
+
+        $raw = isset($resp['raw']) && is_array($resp['raw']) ? $resp['raw'] : [];
+
+        $sn = $resp['serial_number']
+            ?? $resp['serial_no']
+            ?? $raw['serial_number']
+            ?? $raw['serial_no']
+            ?? $resp['data']['token']
+            ?? $raw['data']['token']
+            ?? $resp['token']
+            ?? $raw['token']
+            ?? $resp['sn']
+            ?? $raw['sn']
+            ?? null;
+
+        if ($sn !== null && trim((string) $sn) !== '') {
+            return trim((string) $sn);
+        }
+
+        // Ekstrak dari teks pesan jika ada pola "SN=..."
+        $message = $resp['message'] ?? $raw['message'] ?? $resp['description'] ?? $raw['description'] ?? '';
+        if (is_string($message) && preg_match('/SN\s*=\s*([A-Za-z0-9\-]+)/i', $message, $matches)) {
+            return $matches[1];
+        }
+
+        return null;
+    }
 }

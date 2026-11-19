@@ -449,12 +449,16 @@ class MLinkGatewayDriver implements PpobProviderInterface
             $status = 'failed';
         }
 
-        $sn = (string) ($body['serial_no'] ?? ($body['data']['token'] ?? ''));
+        $sn = (string) ($body['serial_no'] ?? ($body['data']['token'] ?? ($body['token'] ?? ($body['sn'] ?? ''))));
+        if ($sn === '' && isset($body['message']) && is_string($body['message']) && preg_match('/SN\s*=\s*([A-Za-z0-9\-]+)/i', $body['message'], $m)) {
+            $sn = $m[1];
+        }
         $message = (string) ($body['message'] ?? $body['description'] ?? 'Respon gateway supplier');
 
         return [
             'status' => $status,
             'provider_ref' => $refId ?: $fallbackRef,
+            'serial_number' => $sn,
             'rc' => $rawRc,
             'code' => $rawRc,
             'message' => $message,
@@ -462,6 +466,8 @@ class MLinkGatewayDriver implements PpobProviderInterface
                 'rc' => $rawRc,
                 'status' => $statusStr,
                 'serial_number' => $sn,
+                'serial_no' => $sn,
+                'token' => $body['data']['token'] ?? $sn,
                 'unit_price' => $body['unit_price'] ?? null,
                 'balance' => $body['balance'] ?? null,
                 'ref_id' => $refId,
@@ -698,7 +704,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
                         'unit_price' => '10100',
                         'balance_used' => '10100',
                         'balance' => '489901',
-                        'serial_no' => '0041'.rand(100000000000, 999999999999),
+                        'serial_no' => '0041000180894618',
                         'data' => [],
                     ],
                 ],

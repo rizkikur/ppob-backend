@@ -31,6 +31,7 @@ class PartnerTransactionResource extends JsonResource
             'status' => $this->status,
             'idempotency_key' => $this->idempotency_key,
             'provider_ref' => $this->provider_ref,
+            'serial_number' => $this->serial_number,
             'failure_reason' => $this->failure_reason,
             'created_at' => $createdAt ? $createdAt->toISOString() : null,
             'updated_at' => $updatedAt ? $updatedAt->toISOString() : null,
