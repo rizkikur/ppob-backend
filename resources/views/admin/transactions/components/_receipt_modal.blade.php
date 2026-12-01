@@ -70,7 +70,7 @@
 
                     @if($sn)
                         <div class="border-t border-b border-dashed border-gray-400 py-2.5 text-center space-y-1">
-                            <div class="text-[10px] font-bold text-gray-700 uppercase">SN / TOKEN LISTRIK</div>
+                            <div class="text-xs font-bold text-gray-700 uppercase">{{ $serialLabel }}</div>
                             <div class="text-base font-extrabold tracking-widest text-black select-all py-0.5">{{ $sn }}</div>
                         </div>
                     @endif
@@ -119,7 +119,7 @@
                 }
                 $waText .= "📦 *Layanan:* " . ($transaction->product?->name ?? 'Layanan PPOB') . "\n";
                 if ($sn) {
-                    $waText .= "🔑 *SN / Token PLN:*\n`" . $sn . "`\n";
+                    $waText .= "🔑 *" . $serialLabel . ":*\n`" . $sn . "`\n";
                 }
                 $waText .= "💵 *Total Tagihan:* " . ($transaction->sell_price_cents ? $transaction->sell_price_cents->format() : 'Rp 0') . "\n"
                     . "📌 *Status:* " . ($transaction->status === 'success' ? '✅ BERHASIL / LUNAS' : '⚠️ ' . strtoupper($transaction->status)) . "\n"

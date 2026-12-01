@@ -8,7 +8,7 @@ use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
 use App\Domain\Product\Models\ProductTierPrice;
 use App\Domain\Product\Models\Provider;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -23,7 +23,7 @@ class AdminProductManagementService
      *
      * @param  array<string, mixed>  $filters
      */
-    public function filterProducts(array $filters): LengthAwarePaginator
+    public function filterProducts(array $filters): Paginator
     {
         $query = Product::query()
             ->select([
@@ -73,7 +73,7 @@ class AdminProductManagementService
             $query->where('product_type', $filters['product_type']);
         }
 
-        return $query->orderBy('name')->paginate(20)->withQueryString();
+        return $query->orderBy('name')->simplePaginate(20)->withQueryString();
     }
 
     /**

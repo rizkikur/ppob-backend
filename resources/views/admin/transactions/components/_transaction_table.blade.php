@@ -1,8 +1,9 @@
-<div class="bg-slate-800/80 backdrop-blur-md rounded-2xl border border-slate-700/60 shadow-xl overflow-hidden">
+<div data-transaction-results class="overflow-hidden rounded-xl border border-slate-700/70 bg-slate-900">
     <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs">
+        <table class="w-full text-left border-collapse text-sm">
+            <caption class="sr-only">Hasil pencarian transaksi</caption>
             <thead>
-                <tr class="border-b border-slate-700/60 bg-slate-900/50 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                <tr class="border-b border-slate-700/60 bg-slate-800/70 text-sm font-semibold text-slate-300">
                     <th class="py-3.5 px-3.5">ID & Waktu / SLA</th>
                     <th class="py-3.5 px-3.5">Pengguna & Tier</th>
                     <th class="py-3.5 px-3.5">Produk & Tujuan</th>
@@ -13,7 +14,7 @@
                     <th class="py-3.5 px-3.5 text-right">Aksi</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-slate-700/40 text-xs">
+            <tbody class="divide-y divide-slate-700/40 tabular-nums">
                 @forelse($transactions as $trx)
                     @php
                         $sn = $trx->provider_response['sn'] ?? null;

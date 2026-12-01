@@ -32,6 +32,15 @@ class TransactionController extends ApiController
     {
         $data = $request->validated();
 
+        $existing = $this->findByPaymentKey($request, (string) $request->header('Idempotency-Key'));
+        if ($existing !== null) {
+            return $this->conflict(
+                'IDEMPOTENCY_CONFLICT',
+                'Request dengan Idempotency-Key ini sudah pernah diproses',
+                ['success' => true, 'data' => new TransactionResource($existing)],
+            );
+        }
+
         $skuCode = match ($data['sku_code']) {
             'TELKOMSEL-5', 'TLS-5000' => 'TSEL5K',
             'TELKOMSEL-10', 'TLS-10000' => 'TSEL10K',
@@ -41,7 +50,10 @@ class TransactionController extends ApiController
             default => $data['sku_code'],
         };
 
-        $product = Product::where('sku_code', $skuCode)->first();
+        $product = Product::where('sku_code', $data['sku_code'])->first();
+        if (! $product && $skuCode !== $data['sku_code']) {
+            $product = Product::where('sku_code', $skuCode)->first();
+        }
         if (! $product) {
             throw BusinessException::productNotFound($data['sku_code']);
         }
@@ -61,6 +73,31 @@ class TransactionController extends ApiController
         $tx->loadMissing(['product.provider', 'product.category']);
 
         return $this->created(new TransactionResource($tx));
+    }
+
+    public function recover(Request $request): JsonResponse
+    {
+        $key = $request->header('Idempotency-Key');
+        if (! is_string($key) || trim($key) === '' || strlen($key) > 100) {
+            return $this->error('VALIDATION_ERROR', 'Idempotency-Key tidak valid.', 422);
+        }
+
+        $transaction = $this->findByPaymentKey($request, $key);
+
+        if ($transaction === null) {
+            return $this->error('PAYMENT_RECOVERY_NOT_FOUND', 'Pembayaran belum ditemukan', 404);
+        }
+
+        return $this->success(new TransactionResource($transaction));
+    }
+
+    private function findByPaymentKey(Request $request, string $key): ?Transaction
+    {
+        return Transaction::with(['product.provider', 'product.category'])
+            ->where('user_id', $request->user()->id)
+            ->where('idempotency_key', $key)
+            ->latest('id')
+            ->first();
     }
 
     public function show(Request $request, string $id): JsonResponse

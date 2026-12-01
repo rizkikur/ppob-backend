@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Docs;
 
+use Illuminate\Http\Request;
+use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 
 class ApiDocumentationTest extends TestCase
@@ -77,5 +79,50 @@ class ApiDocumentationTest extends TestCase
         $response->assertHeader('Content-Disposition');
         $this->assertStringContainsString('attachment', (string) $response->headers->get('Content-Disposition'));
         $this->assertStringContainsString('PPOB_Local.postman_environment.json', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_openapi_operations_match_registered_routes(): void
+    {
+        $spec = Yaml::parse($this->get('/docs/openapi.yaml')->assertOk()->getContent());
+        $this->assertSame('/api/v1', $spec['servers'][0]['url']);
+        $this->assertSame([['BearerAuth' => []]], $spec['paths']['/inquiry']['post']['security']);
+        $this->assertArrayHasKey(202, $spec['paths']['/partner/transactions']['post']['responses']);
+
+        foreach ($spec['paths'] as $path => $item) {
+            $prefix = $item['servers'][0]['url'] ?? $spec['servers'][0]['url'];
+            if (isset($item['$ref'])) {
+                $target = str_replace('~1', '/', substr($item['$ref'], strlen('#/paths/')));
+                $item = $spec['paths'][$target];
+            }
+
+            foreach (array_intersect(array_keys($item), ['get', 'post', 'put', 'patch', 'delete']) as $method) {
+                $url = rtrim($prefix, '/').preg_replace('/\{[^}]+\}/', '1', $path);
+                $route = app('router')->getRoutes()->match(Request::create($url, strtoupper($method)));
+                $this->assertContains(strtoupper($method), $route->methods(), "{$method} {$url}");
+            }
+        }
+    }
+
+    public function test_postman_requests_match_registered_routes(): void
+    {
+        $collectionFile = $this->get('/docs/postman/collection')->assertOk()->baseResponse->getFile();
+        $environmentFile = $this->get('/docs/postman/environment')->assertOk()->baseResponse->getFile();
+        $collection = json_decode($collectionFile->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $environment = json_decode($environmentFile->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $variables = array_column($environment['values'], 'value', 'key');
+        $this->assertSame('http://localhost:8000/api/v1', $variables['baseUrl']);
+        $this->assertSame('http://localhost:8000', $variables['callbackBaseUrl']);
+
+        foreach (array_column($collection['item'], 'item') as $folder) {
+            foreach ($folder as $item) {
+                $request = $item['request'];
+                $url = strtr($request['url']['raw'], [
+                    '{{baseUrl}}' => $variables['baseUrl'],
+                    '{{callbackBaseUrl}}' => $variables['callbackBaseUrl'],
+                ]);
+                $route = app('router')->getRoutes()->match(Request::create($url, $request['method']));
+                $this->assertContains($request['method'], $route->methods(), $url);
+            }
+        }
     }
 }

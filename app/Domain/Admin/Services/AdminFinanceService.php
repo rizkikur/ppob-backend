@@ -9,7 +9,7 @@ use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Wallet\Models\TopupRequest;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -45,9 +45,9 @@ class AdminFinanceService
      *
      * @param  array{status?: string, search?: string}  $filters
      */
-    public function getTopupRequests(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    public function getTopupRequests(array $filters = [], int $perPage = 15): Paginator
     {
-        $query = TopupRequest::query()->with(['user.wallet']);
+        $query = TopupRequest::query()->with('user');
 
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -62,10 +62,14 @@ class AdminFinanceService
                             ->orWhere('email', 'like', "%{$search}%")
                             ->orWhere('phone', 'like', "%{$search}%");
                     });
+
+                if (ctype_digit($search) && (string) (int) $search === $search) {
+                    $q->orWhereKey((int) $search);
+                }
             });
         }
 
-        return $query->latest('id')->paginate($perPage)->withQueryString();
+        return $query->latest('id')->simplePaginate($perPage)->withQueryString();
     }
 
     /**
@@ -79,11 +83,15 @@ class AdminFinanceService
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            if (! $locked->isManualTransfer()) {
+                throw new BusinessException('TOPUP_NOT_MANUAL', 'Top-up melalui payment gateway mengikuti konfirmasi pembayaran dari gateway.');
+            }
+
             if ($locked->isPaid()) {
                 return $locked;
             }
 
-            if ($locked->status !== TopupRequest::STATUS_PENDING) {
+            if (! $locked->isPending()) {
                 throw new BusinessException('TOPUP_NOT_PENDING', "Tiket topup #{$locked->id} sudah berstatus {$locked->status} dan tidak dapat disetujui.");
             }
 
@@ -130,7 +138,11 @@ class AdminFinanceService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($locked->status !== TopupRequest::STATUS_PENDING) {
+            if (! $locked->isManualTransfer()) {
+                throw new BusinessException('TOPUP_NOT_MANUAL', 'Top-up melalui payment gateway mengikuti konfirmasi pembayaran dari gateway.');
+            }
+
+            if (! $locked->isPending()) {
                 throw new BusinessException('TOPUP_NOT_PENDING', "Tiket topup #{$locked->id} sudah berstatus {$locked->status} dan tidak dapat ditolak.");
             }
 
@@ -201,7 +213,7 @@ class AdminFinanceService
      *
      * @param  array{type?: string, reference_type?: string, search?: string, start_date?: string, end_date?: string}  $filters
      */
-    public function getLedgerMutations(array $filters = [], int $perPage = 25): LengthAwarePaginator
+    public function getLedgerMutations(array $filters = [], int $perPage = 25): Paginator
     {
         $query = WalletMutation::query()->with(['user.wallet']);
 
@@ -230,7 +242,7 @@ class AdminFinanceService
             });
         }
 
-        return $query->latest('id')->paginate($perPage)->withQueryString();
+        return $query->latest('id')->simplePaginate($perPage)->withQueryString();
     }
 
     /**

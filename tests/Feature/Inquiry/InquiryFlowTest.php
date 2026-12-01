@@ -114,9 +114,9 @@ class InquiryFlowTest extends TestCase
                 'data' => [
                     'customer_number' => '512345678901',
                     'amount' => 25000000, // Rp 250.000,00
-                    'amount_display' => 'Rp 250.000,00',
+                    'amount_display' => 'Rp. 250.000',
                     'admin_fee' => 300000,   // Rp 3.000,00
-                    'admin_fee_display' => 'Rp 3.000,00',
+                    'admin_fee_display' => 'Rp. 3.000',
                     'status' => 'success',
                 ],
             ]);
@@ -154,9 +154,9 @@ class InquiryFlowTest extends TestCase
                 'data' => [
                     'customer_number' => '0987654321',
                     'amount' => 17500000, // Rp 175.000,00
-                    'amount_display' => 'Rp 175.000,00',
+                    'amount_display' => 'Rp. 175.000',
                     'admin_fee' => 250000,   // Rp 2.500,00
-                    'admin_fee_display' => 'Rp 2.500,00',
+                    'admin_fee_display' => 'Rp. 2.500',
                     'status' => 'success',
                 ],
             ]);
@@ -188,6 +188,6 @@ class InquiryFlowTest extends TestCase
         // 25.000.000 cents (Rp 250.000) + 300.000 cents (Rp 3.000) = 25.300.000 cents (Rp 253.000)
         $total = $inquiry->totalAmount();
         $this->assertEquals(25300000, $total->toCents());
-        $this->assertEquals('Rp 253.000,00', $total->format());
+        $this->assertEquals('Rp. 253.000', $total->format());
     }
 }

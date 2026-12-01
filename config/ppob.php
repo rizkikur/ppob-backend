@@ -2,6 +2,29 @@
 
 return [
 
+    'sandbox' => [
+        'enabled' => (bool) env('PPOB_SANDBOX_ENABLED', false),
+        'destinations' => [
+            'TELKOMSEL' => ['success' => '081380312000', 'failed' => '081380312001', 'pending' => '081380312003'],
+            'INDOSAT' => ['success' => '085700000000', 'failed' => '085700000001', 'pending' => '085700000003'],
+            'XL' => ['success' => '081700000000', 'failed' => '081700000001', 'pending' => '081700000003'],
+            'PLN' => ['success' => '12000000001', 'failed' => '12000000002', 'pending' => '12000000003'],
+            'PDAM' => ['success' => '91000001', 'failed' => '91000002', 'pending' => '91000003'],
+            'BPJS' => ['success' => '9900000000000001', 'failed' => '9900000000000002', 'pending' => '9900000000000003'],
+            'DANA' => ['success' => '081900000001', 'failed' => '081900000002', 'pending' => '081900000003'],
+        ],
+        'products' => [
+            'SBX-TSEL-PULSA' => ['operator' => 'TELKOMSEL', 'category' => 'pulsa', 'type' => 'prepaid'],
+            'SBX-ISAT-DATA' => ['operator' => 'INDOSAT', 'category' => 'paket_data', 'type' => 'prepaid'],
+            'SBX-XL-PULSA' => ['operator' => 'XL', 'category' => 'pulsa', 'type' => 'prepaid'],
+            'PLN-SBX-TOKEN' => ['operator' => 'PLN', 'category' => 'token_listrik', 'type' => 'prepaid'],
+            'PLN-SBX-TAGIHAN' => ['operator' => 'PLN', 'category' => 'tagihan_listrik', 'type' => 'postpaid'],
+            'SBX-PDAM-TAGIHAN' => ['operator' => 'PDAM', 'category' => 'pdam', 'type' => 'postpaid'],
+            'SBX-BPJS-TAGIHAN' => ['operator' => 'BPJS', 'category' => 'bpjs', 'type' => 'postpaid'],
+            'SBX-DANA-OPEN' => ['operator' => 'DANA', 'category' => 'emoney', 'type' => 'prepaid'],
+        ],
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | OTP Configuration
@@ -73,7 +96,8 @@ return [
             'password' => env('PPOB_MLINK_PASSWORD'),
             'secret_key' => env('PPOB_MLINK_SECRET_KEY'),
             'api_url' => env('PPOB_MLINK_API_URL', 'https://gateway.m-link.id/json'),
-            'webhook_secret' => env('PPOB_MLINK_WEBHOOK_SECRET', 'mlink_secret_key'),
+            'ca_bundle' => env('PPOB_MLINK_CA_BUNDLE'),
+            'webhook_secret' => env('PPOB_MLINK_WEBHOOK_SECRET'),
         ],
     ],
 

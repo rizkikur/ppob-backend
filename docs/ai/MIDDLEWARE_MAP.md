@@ -27,7 +27,7 @@ Didaftarkan di `bootstrap/app.php`:
     2. Menghitung durasi pemrosesan (ms).
     3. Resolusi identitas klien (`mobile_user`, `b2b_partner`, `vendor_callback`, `public_guest`).
     4. Sanitasi header & body (masking PIN, Password, Bearer token).
-    5. Menulis log secara non-blocking via `dispatchAfterResponse()`.
+    5. Menjadwalkan insert log via `afterResponse()`.
 
 ---
 

@@ -11,6 +11,7 @@ use App\Domain\Auth\Exceptions\OtpRateLimitException;
 use App\Domain\Auth\Models\OtpCode;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Service untuk manajemen OTP.
@@ -58,7 +59,9 @@ class OtpService
         }
 
         // 2. Generate 6-digit code
-        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $code = app()->environment('local', 'testing') && config('ppob.sandbox.enabled')
+            ? '123456'
+            : str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
         // 3. Insert ke otp_codes dalam DB transaction
         DB::transaction(function () use ($phone, $code, $purpose) {
@@ -83,7 +86,8 @@ class OtpService
             $this->driver->send($phone, $code);
         } catch (\Throwable $e) {
             if (app()->environment('local', 'testing')) {
-                \Illuminate\Support\Facades\Log::info("Local Dev: OTP untuk {$phone} adalah {$code} (Bypass Fonnte Gateway)");
+                Log::info("Local Dev: OTP untuk {$phone} adalah {$code} (Bypass Fonnte Gateway)");
+
                 return;
             }
             throw $e;
@@ -104,23 +108,9 @@ class OtpService
      */
     public function verify(string $phone, string $code, string $purpose): OtpCode
     {
-        // Bypass demo OTP di environment local/testing untuk kemudahan pengujian
-        if (app()->environment('local', 'testing') && $code === '123456') {
-            return OtpCode::firstOrCreate(
-                ['phone' => $phone, 'code' => '123456', 'type' => $purpose],
-                [
-                    'attempts' => 1,
-                    'expires_at' => now()->addMinutes(self::OTP_EXPIRE_MIN),
-                    'verified_at' => now(),
-                ]
-            );
-        }
-
         // 1. Ambil OTP terbaru yang belum verified, sesuai purpose
         $otpCode = OtpCode::where('phone', $phone)
-            ->where(function ($q) use ($purpose) {
-                $q->where('type', $purpose)->orWhere('type', $purpose);
-            })
+            ->where('type', $purpose)
             ->whereNull('verified_at')
             ->latest('id')
             ->first();

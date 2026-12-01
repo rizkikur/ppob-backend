@@ -11,6 +11,7 @@ use App\Domain\Ppob\Services\SupplierRoutingService;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Services\ProductPricingService;
 use App\Domain\Shared\Exceptions\BusinessException;
+use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Transaction\Jobs\ProcessTransactionJob;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Wallet\Models\WalletMutation;
@@ -60,61 +61,52 @@ class TransactionService
         // Hitung harga jual untuk tier user ini
         $sellPrice = $this->pricingService->getPriceForUser($product, $user);
 
-        // Validasi postpaid vs prepaid
         $inquiry = null;
-        if ($product->isPostpaid()) {
-            if (! $inquiryId) {
-                throw BusinessException::inquiryRequired();
-            }
-
-            $inquiry = Inquiry::where('id', $inquiryId)
+        $openAmount = $product->isOpenAmount();
+        if ($product->isPostpaid() || $openAmount || ($inquiryId !== null && $product->isEwallet())) {
+            $inquiry = Inquiry::query()
                 ->where('user_id', $user->id)
-                ->first();
+                ->where('product_id', $product->id)
+                ->where('customer_number', $customerNumber)
+                ->find($inquiryId);
 
-            if (! $inquiry) {
-                throw BusinessException::inquiryRequired();
-            }
-
-            if ($inquiry->product_id !== $product->id || $inquiry->customer_number !== $customerNumber) {
+            if ($inquiry === null) {
                 throw BusinessException::inquiryRequired();
             }
 
             if (! $inquiry->isUsable()) {
                 throw BusinessException::inquiryExpired();
             }
+        }
 
+        if ($product->isPostpaid()) {
             if ($clientAmount === null || $clientAmount !== $inquiry->amount_cents->toCents()) {
                 throw BusinessException::inquiryAmountMismatch();
             }
 
-            // Untuk postpaid: total tagihan + admin fee yang didebit dari saldo
             $sellPrice = $inquiry->totalAmount();
             $amount = $inquiry->amount_cents;
-        } else {
-            // Untuk prepaid: jika kategori emoney dan ada custom amount (open denom)
-            if ($clientAmount !== null && $clientAmount > 0 && ($product->category?->slug === 'emoney' || str_contains($product->sku_code, 'OPEN'))) {
-                $amount = Money::fromCents($clientAmount);
-                $adminFee = $product->admin_fee_cents ?? Money::fromCents(100000); // Admin fee Rp 1.000
-                $sellPrice = $amount->add($adminFee);
-            } else {
-                // Untuk prepaid biasa: amount dari klien diabaikan, harga dari server
-                $amount = $product->base_price_cents ?? $sellPrice;
+        } elseif ($openAmount) {
+            if ($clientAmount === null ||
+                $clientAmount < Product::OPEN_AMOUNT_MIN_CENTS ||
+                $clientAmount > Product::OPEN_AMOUNT_MAX_CENTS ||
+                $clientAmount % 100 !== 0) {
+                throw new BusinessException(
+                    'OPEN_AMOUNT_OUT_OF_RANGE',
+                    'Nominal harus berupa Rupiah utuh antara Rp10.000 dan Rp10.000.000.'
+                );
             }
+
+            $amount = Money::fromCents($clientAmount);
+            $sellPrice = $amount->add($inquiry->admin_fee_cents ?? Money::zero());
+        } else {
+            $amount = $product->base_price_cents ?? $sellPrice;
         }
 
         // Resolusi supplier & failover routing (ADR-004 & ADR-005)
         $resolvedRoute = $this->getRoutingService()->resolve($product, null, $sellPrice);
 
         return DB::transaction(function () use ($user, $product, $customerNumber, $inquiry, $amount, $sellPrice, $resolvedRoute) {
-            // Debit saldo via WalletService (bukan langsung update model Wallet)
-            $mutation = $this->walletService->debit(
-                $user,
-                $sellPrice,
-                WalletMutation::REF_TRANSACTION,
-                null,
-                "Pembelian {$product->name}"
-            );
-
             $idempotencyKey = request()->header('Idempotency-Key') ?? '';
 
             $transaction = Transaction::create([
@@ -131,11 +123,10 @@ class TransactionService
                 'is_failover' => $resolvedRoute->isFailover,
             ]);
 
-            // Hubungkan ID transaksi ke referensi mutasi dompet
-            $mutation->update(['reference_id' => $transaction->id]);
+            $this->walletService->debit($user, $sellPrice, WalletMutation::REF_TRANSACTION, $transaction->id, "Pembelian {$product->name}");
 
             // Dispatch job async ke queue provider yang di-resolve (ADR-002 & ADR-004)
-            ProcessTransactionJob::dispatch($transaction)->onQueue($resolvedRoute->queueName);
+            ProcessTransactionJob::dispatch($transaction)->onQueue($resolvedRoute->queueName)->afterCommit();
 
             return $transaction;
         });
@@ -199,15 +190,6 @@ class TransactionService
         $resolvedRoute = $this->getRoutingService()->resolve($product, $partner, $sellPrice);
 
         return DB::transaction(function () use ($partner, $partnerUser, $product, $customerNumber, $inquiry, $amount, $sellPrice, $resolvedRoute) {
-            // Debit saldo deposit partner via WalletService
-            $mutation = $this->walletService->debit(
-                $partnerUser,
-                $sellPrice,
-                WalletMutation::REF_TRANSACTION,
-                null,
-                "Partner {$partner->name} - Pembelian {$product->name}"
-            );
-
             $idempotencyKey = request()->header('Idempotency-Key') ?? '';
 
             $transaction = Transaction::create([
@@ -225,11 +207,16 @@ class TransactionService
                 'is_failover' => $resolvedRoute->isFailover,
             ]);
 
-            // Hubungkan ID transaksi ke referensi mutasi dompet
-            $mutation->update(['reference_id' => $transaction->id]);
+            $this->walletService->debit(
+                $partnerUser,
+                $sellPrice,
+                WalletMutation::REF_TRANSACTION,
+                $transaction->id,
+                "Partner {$partner->name} - Pembelian {$product->name}"
+            );
 
             // Dispatch job async ke queue provider yang di-resolve (ADR-002 & ADR-004)
-            ProcessTransactionJob::dispatch($transaction)->onQueue($resolvedRoute->queueName);
+            ProcessTransactionJob::dispatch($transaction)->onQueue($resolvedRoute->queueName)->afterCommit();
 
             return $transaction;
         });
@@ -265,32 +252,52 @@ class TransactionService
     /**
      * Tandai transaksi sedang diproses provider (async).
      */
+    public function claimForProcessing(Transaction $transaction, ?string $providerRef = null): bool
+    {
+        return DB::transaction(function () use ($transaction, $providerRef): bool {
+            $locked = Transaction::whereKey($transaction->id)->lockForUpdate()->first();
+            if ($locked?->status !== Transaction::STATUS_PENDING) {
+                return false;
+            }
+
+            $locked->update([
+                'status' => Transaction::STATUS_PROCESSING,
+                'provider_ref' => $locked->provider_ref ?? $providerRef,
+            ]);
+
+            return true;
+        });
+    }
+
     public function markProcessing(Transaction $transaction, ?string $providerRef = null, ?array $response = null): Transaction
     {
-        // Guard: tidak boleh transisi jika transaksi sudah di terminal state (SUCCESS, FAILED, REFUNDED)
-        if (in_array($transaction->status, [Transaction::STATUS_SUCCESS, Transaction::STATUS_FAILED, Transaction::STATUS_REFUNDED], true)) {
-            return $transaction;
-        }
+        return DB::transaction(function () use ($transaction, $providerRef, $response): Transaction {
+            $locked = Transaction::whereKey($transaction->id)->lockForUpdate()->firstOrFail();
+            if (in_array($locked->status, [Transaction::STATUS_SUCCESS, Transaction::STATUS_FAILED, Transaction::STATUS_REFUNDED], true)) {
+                return $locked;
+            }
 
-        $transaction->update([
-            'status' => Transaction::STATUS_PROCESSING,
-            'provider_ref' => $providerRef ?? $transaction->provider_ref,
-            'provider_response' => $response ?? $transaction->provider_response,
-        ]);
+            $locked->update([
+                'status' => Transaction::STATUS_PROCESSING,
+                'provider_ref' => $providerRef ?? $locked->provider_ref,
+                'provider_response' => $response ?? $locked->provider_response,
+            ]);
 
-        return $transaction;
+            return $locked;
+        });
     }
 
     /**
      * Batalkan transaksi dan refund saldo ke user.
      */
-    public function failAndRefund(Transaction $transaction, string $reason, ?array $response = null): Transaction
+    public function failAndRefund(Transaction $transaction, string $reason, ?array $response = null, ?string $requiredStatus = null): Transaction
     {
-        return DB::transaction(function () use ($transaction, $reason, $response) {
+        return DB::transaction(function () use ($transaction, $reason, $response, $requiredStatus) {
             /** @var Transaction $lockedTx */
             $lockedTx = Transaction::where('id', $transaction->id)->lockForUpdate()->firstOrFail();
 
-            if (in_array($lockedTx->status, [Transaction::STATUS_SUCCESS, Transaction::STATUS_FAILED, Transaction::STATUS_REFUNDED], true)) {
+            if (($requiredStatus !== null && $lockedTx->status !== $requiredStatus)
+                || in_array($lockedTx->status, [Transaction::STATUS_SUCCESS, Transaction::STATUS_FAILED, Transaction::STATUS_REFUNDED], true)) {
                 return $lockedTx;
             }
 
@@ -339,7 +346,7 @@ class TransactionService
             'callback_url' => $partner->callback_url,
         ]);
 
-        DeliverWebhookJob::dispatch($delivery->id);
+        DeliverWebhookJob::dispatch($delivery->id)->afterCommit();
 
         return $delivery;
     }

@@ -13,15 +13,15 @@ Dokumen ini adalah **pedoman wajib** bagi semua AI Agent (Antigravity, Claude, C
    - Dilarang menggunakan tipe `float` atau `double` untuk kalkulasi finansial.
    - Kolom database untuk nominal uang selalu berupa `bigint` (satuan cents/sen rupiah) dan di-cast menggunakan `MoneyCast`.
 3. **Idempotency Wajib untuk Transaksi Saldo/Produk:**
-   - Endpoint pembelian dan pembayaran wajib menyertakan header `Idempotency-Key` (UUIDv4).
-   - Jika request berulang dengan key yang sama diterima, kembalikan respon awal (HTTP 409 Conflict / original response envelope), jangan diproses ulang.
+   - Endpoint yang memakai `IdempotencyMiddleware` mewajibkan header `Idempotency-Key` hingga 100 karakter. Klien dapat memakai UUIDv4.
+   - Key yang sudah tersimpan menghasilkan HTTP 409 dengan data respons awal. Pertahankan urutan middleware dan cek efek pada saldo serta supplier saat meninjau request paralel.
 4. **PIN Tidak Pernah Dikirim ke Endpoint Transaksi:**
    - Alur transaksi: `POST /api/v1/security/pin/challenge` ➡️ `POST /api/v1/security/pin/verify` ➡️ terbitkan `pin_verification_token` sekali pakai (TTL 5 menit).
-   - Endpoint transaksi menerima `pin_token`, bukan PIN mentah.
+   - Endpoint transaksi menerima token lewat header `X-Pin-Token`.
 5. **Format Respon Konsisten via `ApiResponse`:**
    - Seluruh endpoint API publik/mobile/partner wajib me-return instance `ApiResponse` (envelope standar JSON). Dilarang me-return `response()->json([...])` mentah di controller API.
 6. **Logging Non-Blocking & Sanitasi:**
-   - Setiap logging API traffic wajib menggunakan `dispatchAfterResponse()` agar tidak menambah latency transaksi (0ms added latency).
+   - Middleware menyiapkan dan menyaring payload di request, lalu menjadwalkan penulisan log API dengan `afterResponse()`.
    - Data sensitif (`password`, `pin`, `otp`, `token`, `secret`, `authorization`) wajib disanitasi menjadi `[REDACTED]`.
 
 ---

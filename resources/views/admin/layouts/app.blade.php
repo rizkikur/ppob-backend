@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" class="h-full bg-slate-950 text-slate-100">
+<html lang="id" class="admin-theme h-full bg-slate-950 text-slate-100">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,21 +21,21 @@
 
         {{-- Sidebar --}}
         <aside :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-               class="fixed inset-y-0 left-0 z-50 w-64 bg-slate-900 border-r border-slate-800 transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-auto lg:flex lg:flex-col lg:w-64 flex-shrink-0">
-            <div class="flex items-center justify-between h-16 px-6 border-b border-slate-800/80 bg-slate-900/50">
+               class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900 transition-transform duration-300 ease-in-out lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-dvh lg:self-start lg:translate-x-0">
+            <div class="flex h-16 shrink-0 items-center justify-between border-b border-slate-800/80 bg-slate-900/50 px-6">
                 <div class="flex items-center gap-3">
                     <div class="flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-600 text-white font-bold text-sm">
                         P
                     </div>
-                    <span class="text-base font-bold tracking-tight text-white">Backoffice</span>
+                    <span class="text-base font-semibold tracking-tight text-white">FillBill Backoffice</span>
                 </div>
-                <button class="lg:hidden text-slate-400 hover:text-white" @click="sidebarOpen = false">
+                <button type="button" aria-label="Tutup navigasi" class="lg:hidden text-slate-400 hover:text-white" @click="sidebarOpen = false">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
 
             {{-- Navigation Links --}}
-            <nav class="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
+            <nav id="admin-navigation" aria-label="Navigasi admin" class="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-4 py-4">
                 <a href="{{ route('admin.dashboard') }}"
                    class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium {{ request()->routeIs('admin.dashboard*') ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
@@ -144,7 +144,7 @@
             </nav>
 
             {{-- Sidebar Footer --}}
-            <div class="p-4 border-t border-slate-800/80 bg-slate-900/40">
+            <div class="shrink-0 border-t border-slate-800/80 bg-slate-900/40 p-4">
                 <a href="{{ route('admin.profile') }}"
                    class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-300 hover:bg-slate-800/60 hover:text-white transition-colors">
                     <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
@@ -157,7 +157,7 @@
         <div class="flex-1 flex flex-col min-w-0">
             {{-- Topbar --}}
             <header class="h-16 bg-slate-900/60 backdrop-blur-md border-b border-slate-800 flex items-center justify-between px-4 sm:px-6 lg:px-8">
-                <button class="lg:hidden text-slate-400 hover:text-white" @click="sidebarOpen = true">
+                <button type="button" aria-label="Buka navigasi" aria-controls="admin-navigation" :aria-expanded="sidebarOpen" class="lg:hidden text-slate-400 hover:text-white" @click="sidebarOpen = true">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
 
@@ -263,6 +263,8 @@
             const prefetchCache = new Map();
             let hoverTimeout = null;
             let progressTimer = null;
+            let activePrefetchController = null;
+            let activeNavController = null;
 
             function startProgress() {
                 if (!progressBar) return;
@@ -313,9 +315,14 @@
                     const item = prefetchCache.get(url);
                     if (Date.now() - item.time < 30000) return;
                 }
+                if (activePrefetchController) {
+                    activePrefetchController.abort();
+                }
+                activePrefetchController = new AbortController();
                 try {
                     const res = await fetch(url, {
-                        headers: { 'X-Seamless-Prefetch': '1', 'Accept': 'text/html' }
+                        headers: { 'X-Seamless-Prefetch': '1', 'Accept': 'text/html' },
+                        signal: activePrefetchController.signal
                     });
                     if (res.ok) {
                         const html = await res.text();
@@ -326,6 +333,15 @@
 
             async function navigateTo(targetUrl, updateHistory = true) {
                 const url = new URL(targetUrl, window.location.origin).href;
+
+                if (activePrefetchController) {
+                    activePrefetchController.abort();
+                    activePrefetchController = null;
+                }
+                if (activeNavController) {
+                    activeNavController.abort();
+                }
+                activeNavController = new AbortController();
 
                 window.dispatchEvent(new CustomEvent('seamless:before-swap'));
 
@@ -342,7 +358,8 @@
                 if (!html) {
                     try {
                         const res = await fetch(url, {
-                            headers: { 'X-Seamless-Navigation': '1', 'Accept': 'text/html' }
+                            headers: { 'X-Seamless-Navigation': '1', 'Accept': 'text/html' },
+                            signal: activeNavController.signal
                         });
                         
                         const prefix = "{{ config('admin.prefix', 'office') }}";
@@ -353,6 +370,7 @@
                         html = await res.text();
                         prefetchCache.set(url, { html, time: Date.now() });
                     } catch (e) {
+                        if (e.name === 'AbortError') return;
                         window.location.href = url;
                         return;
                     }

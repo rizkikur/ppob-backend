@@ -19,7 +19,7 @@ app/Domain/
 
 Setiap domain memiliki struktur internal standar:
 * `Models/`: Eloquent Model entitas domain.
-* `Services/`: Logika bisnis murni (tidak bergantung pada HTTP).
+* `Services/`: Orkestrasi logika bisnis. Sebagian service mengakses konteks HTTP, misalnya `TransactionService` membaca header idempotensi.
 * `Http/Controllers/`: Handler request HTTP yang mengembalikan `ApiResponse`.
 * `Http/Requests/`: Form request validation.
 * `Http/Resources/`: Transformasi data JSON response.
@@ -36,10 +36,10 @@ Setiap domain memiliki struktur internal standar:
 ### ADR-002: Multi-Supplier via Named Queue
 * **Keputusan:** Setiap vendor upstream memiliki antrean background worker (*queue*) terisolasi, bukan masuk ke antrean `default`.
 * **Rasional:** Jika satu supplier mengalami bottleneck atau timeout (misal M-Link down), antrean transaksi ke supplier lain (misal Digiflazz) tidak ikut macet.
-* **Implementasi:** Field `queue_name` pada tabel `providers` dan konfigurasi worker di `config/horizon.php`.
+* **Implementasi:** Job dirutekan ke named queue dari hasil resolusi supplier. `config/horizon.php` memuat konfigurasi supervisor. Verifikasi runtime worker pada deployment.
 
 ### ADR-003: Circuit Breaker per-Supplier
-* **Keputusan:** State ketersediaan supplier disimpan di Redis (`circuit:{provider}:state`) dengan status: `CLOSED` (Normal), `OPEN` (Gangguan), `HALF-OPEN` (Uji Pemulihan).
+* **Keputusan:** State ketersediaan supplier disimpan lewat Laravel Cache, mengikuti cache store dari lingkungan. Statusnya `CLOSED`, `OPEN`, dan `HALF-OPEN`.
 * **Rasional:** Menolak transaksi lebih awal (*fail-fast*) tanpa membebani supplier yang sedang down dan mencegah dana user tertahan berlama-lama.
 * **Implementasi:** `App\Domain\Ppob\Services\CircuitBreakerService`.
 
@@ -50,6 +50,6 @@ Setiap domain memiliki struktur internal standar:
   - Sekali order dikirim ke Supplier A, **dilarang keras** memindahkan order tersebut ke Supplier B di tengah jalan (untuk mencegah risiko *double-spend* / nomor terisi dua kali).
 
 ### ADR-005: Non-Blocking Telemetry & Traffic Logging
-* **Keputusan:** Pencatatan log traffic HTTP klien dan percakapan supplier menggunakan event post-response `dispatchAfterResponse()`.
-* **Rasional:** Overhead latensi ke pengguna akhir adalah **0 ms** karena respon HTTP telah selesai dikirim ke client socket sebelum penulisan log ke disk/database dimulai.
+* **Traffic HTTP klien:** Middleware menyiapkan data log di request dan menjadwalkan insert lewat `afterResponse()`. Dampak pada latensi dan kapasitas worker bergantung pada runtime.
+* **Log supplier:** `SupplierLoggerService` menulis log outbound dan callback pada jalur pemanggil.
 

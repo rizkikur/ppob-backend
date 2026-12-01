@@ -4,11 +4,14 @@ namespace App\Domain\Ppob\Services;
 
 use App\Domain\Partner\Models\Partner;
 use App\Domain\Partner\Models\PartnerRoutingRule;
+use App\Domain\Ppob\Drivers\SandboxDriver;
 use App\Domain\Ppob\DTOs\ResolvedRoute;
 use App\Domain\Ppob\Models\ProductSupplierRoute;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Shared\Exceptions\BusinessException;
+use App\Domain\Shared\Services\OperationalAlertService;
+use App\Domain\Shared\ValueObjects\Money;
 use Illuminate\Support\Collection;
 
 /**
@@ -30,7 +33,7 @@ class SupplierRoutingService
      *
      * @throws BusinessException jika tidak ada supplier yang tersedia
      */
-    public function resolve(Product $product, ?Partner $partner = null, ?\App\Domain\Shared\ValueObjects\Money $maxAllowedCost = null): ResolvedRoute
+    public function resolve(Product $product, ?Partner $partner = null, ?Money $maxAllowedCost = null): ResolvedRoute
     {
         $product->loadMissing(['provider', 'category']);
 
@@ -95,13 +98,14 @@ class SupplierRoutingService
         // Guard 2: Kebijakan klien / mitra (ADR-004)
         if ($product->allow_failover === false || ! $allowFailover || $failoverPolicy === PartnerRoutingRule::POLICY_NONE) {
             try {
-                app(\App\Domain\Shared\Services\OperationalAlertService::class)->notifyRoutingExhausted(
+                app(OperationalAlertService::class)->notifyRoutingExhausted(
                     $product->sku_code,
                     $product->name,
                     $preferredProvider->name,
                     'Failover dinonaktifkan oleh kebijakan produk atau preferensi klien.'
                 );
-            } catch (\Throwable) {}
+            } catch (\Throwable) {
+            }
 
             throw BusinessException::providerUnavailable($preferredProvider->name);
         }
@@ -111,13 +115,14 @@ class SupplierRoutingService
 
         if (! $backupProvider) {
             try {
-                app(\App\Domain\Shared\Services\OperationalAlertService::class)->notifyRoutingExhausted(
+                app(OperationalAlertService::class)->notifyRoutingExhausted(
                     $product->sku_code,
                     $product->name,
                     $preferredProvider->name,
                     'Seluruh supplier cadangan/failover tidak tersedia atau biaya melebihi harga jual.'
                 );
-            } catch (\Throwable) {}
+            } catch (\Throwable) {
+            }
 
             throw BusinessException::providerUnavailable($preferredProvider->name);
         }
@@ -204,7 +209,7 @@ class SupplierRoutingService
         Collection $candidates,
         Provider $failedProvider,
         string $policy,
-        ?\App\Domain\Shared\ValueObjects\Money $maxAllowedCost = null
+        ?Money $maxAllowedCost = null
     ): ?Provider {
         // Kandidat dari rute produk yang berbeda dengan supplier yang gagal
         $remainingCandidates = $candidates->reject(fn (Provider $p) => $p->id === $failedProvider->id);
@@ -245,6 +250,10 @@ class SupplierRoutingService
      */
     public function isProviderAvailable(Provider $provider): bool
     {
+        if (! SandboxDriver::allows($provider->driver)) {
+            return false;
+        }
+
         if (! $provider->is_active) {
             return false;
         }

@@ -6,14 +6,29 @@ use App\Domain\Shared\Http\ApiController;
 use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Wallet\Http\Requests\TopupRequestForm;
 use App\Domain\Wallet\Http\Resources\TopupResource;
+use App\Domain\Wallet\Models\TopupRequest;
 use App\Domain\Wallet\Services\TopupService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class TopupController extends ApiController
 {
     public function __construct(
         private readonly TopupService $topupService
     ) {}
+
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $topup = TopupRequest::query()
+            ->where('user_id', $request->user()->id)
+            ->find($id);
+
+        if ($topup === null) {
+            return $this->notFound('Top-up tidak ditemukan.');
+        }
+
+        return $this->success(new TopupResource($topup));
+    }
 
     public function topup(TopupRequestForm $request): JsonResponse
     {

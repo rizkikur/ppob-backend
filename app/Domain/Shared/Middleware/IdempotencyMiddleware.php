@@ -5,20 +5,14 @@ namespace App\Domain\Shared\Middleware;
 use App\Domain\Shared\Http\ApiResponse;
 use App\Domain\Transaction\Models\IdempotencyKey;
 use Closure;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Middleware idempotency — mencegah pemrosesan ganda untuk request yang sama.
- *
- * Cara kerja:
- * 1. Cek header Idempotency-Key
- * 2. Cek tabel idempotency_keys untuk (user_id, key_value) yang sudah ada
- * 3. Jika ada → kembalikan response pertama dengan HTTP 409
- * 4. Jika belum ada → proses request, simpan response ke tabel
- *
- * Aturan keras: semua endpoint yang mengubah saldo/stok WAJIB menggunakan middleware ini.
+ * Reserve each user's key before processing and commit it with the original response.
  */
 class IdempotencyMiddleware
 {
@@ -43,46 +37,74 @@ class IdempotencyMiddleware
         }
 
         $userId = $request->user()?->id ?? Auth::id();
+        $requestHash = hash('sha256', serialize([
+            $request->method(),
+            $request->route()->getActionName(),
+            $this->sortInput($request->input()),
+        ]));
 
-        // Cek apakah key sudah pernah dipakai
-        $existing = IdempotencyKey::where('user_id', $userId)
-            ->where('key_value', $key)
-            ->first();
-
-        if ($existing) {
-            $data = is_array($existing->response_body)
-                ? $existing->response_body
-                : json_decode($existing->response_body, true);
-
-            // Kembalikan response asli dari request pertama
-            return ApiResponse::conflict(
-                'IDEMPOTENCY_CONFLICT',
-                'Request dengan Idempotency-Key ini sudah pernah diproses',
-                $data
-            );
-        }
-
-        // Proses request
-        $response = $next($request);
-
-        // Simpan response ke tabel idempotency_keys (hanya untuk status 2xx)
-        if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
-            try {
-                $decodedBody = json_decode($response->getContent(), true);
-
-                IdempotencyKey::create([
+        try {
+            return DB::transaction(function () use ($request, $next, $userId, $key, $requestHash): Response {
+                $inserted = IdempotencyKey::query()->insertOrIgnore([
                     'user_id' => $userId,
                     'key_value' => $key,
                     'endpoint' => $request->path(),
-                    'response_code' => $response->getStatusCode(),
-                    'response_body' => $decodedBody ?? $response->getContent(),
+                    'request_hash' => $requestHash,
+                    'response_code' => 0,
+                    'response_body' => 'null',
+                    'created_at' => now(),
                 ]);
-            } catch (\Illuminate\Database\QueryException $e) {
-                // UNIQUE constraint violation dari concurrent request — response tetap valid
-                // Transaksi sudah diproses oleh request pertama, abaikan duplikat
+
+                $record = IdempotencyKey::query()
+                    ->where('user_id', $userId)
+                    ->where('key_value', $key)
+                    ->firstOrFail();
+
+                if ($inserted === 0) {
+                    if ($record->request_hash !== null && $record->request_hash !== $requestHash) {
+                        return ApiResponse::conflict(
+                            'IDEMPOTENCY_PAYLOAD_MISMATCH',
+                            'Idempotency-Key sudah digunakan untuk request yang berbeda'
+                        );
+                    }
+
+                    return ApiResponse::conflict(
+                        'IDEMPOTENCY_CONFLICT',
+                        'Request dengan Idempotency-Key ini sudah pernah diproses',
+                        $record->request_hash === null ? null : $record->response_body
+                    );
+                }
+
+                $response = $next($request);
+                if (! $response->isSuccessful()) {
+                    throw new HttpResponseException($response);
+                }
+
+                $content = $response->getContent();
+                $record->update([
+                    'response_code' => $response->getStatusCode(),
+                    'response_body' => json_decode((string) $content, true) ?? $content,
+                ]);
+
+                return $response;
+            });
+        } catch (HttpResponseException $exception) {
+            return $exception->getResponse();
+        }
+    }
+
+    private function sortInput(array $input): array
+    {
+        if (! array_is_list($input)) {
+            ksort($input, SORT_STRING);
+        }
+
+        foreach ($input as $key => $value) {
+            if (is_array($value)) {
+                $input[$key] = $this->sortInput($value);
             }
         }
 
-        return $response;
+        return $input;
     }
 }

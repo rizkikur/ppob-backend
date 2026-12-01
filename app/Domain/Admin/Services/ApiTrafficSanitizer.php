@@ -36,8 +36,10 @@ class ApiTrafficSanitizer
         'private_key',
         'authorization',
         'x-pin-token',
+        'signature',
         'x-signature',
         'x-partner-secret',
+        'x-api-key',
         'cvv',
         'card_number',
     ];
@@ -52,6 +54,7 @@ class ApiTrafficSanitizer
         'x-pin-token',
         'x-signature',
         'x-partner-secret',
+        'x-api-key',
         'cookie',
         'set-cookie',
     ];
@@ -61,7 +64,11 @@ class ApiTrafficSanitizer
      */
     public static function sanitizeArray(mixed $data): mixed
     {
-        if (!is_array($data)) {
+        if ($data instanceof \stdClass) {
+            $data = (array) $data;
+        }
+
+        if (! is_array($data)) {
             return $data;
         }
 
@@ -71,10 +78,10 @@ class ApiTrafficSanitizer
 
             if (self::isSensitiveKey($lowerKey)) {
                 $sanitized[$key] = '[REDACTED]';
-            } elseif (is_array($value)) {
+            } elseif (is_array($value) || $value instanceof \stdClass) {
                 $sanitized[$key] = self::sanitizeArray($value);
             } elseif (is_string($value) && strlen($value) > self::MAX_PAYLOAD_BYTES) {
-                $sanitized[$key] = substr($value, 0, self::MAX_PAYLOAD_BYTES) . '... [TRUNCATED >64KB]';
+                $sanitized[$key] = substr($value, 0, self::MAX_PAYLOAD_BYTES).'... [TRUNCATED >64KB]';
             } else {
                 $sanitized[$key] = $value;
             }
@@ -86,7 +93,7 @@ class ApiTrafficSanitizer
     /**
      * Sanitize HTTP headers array.
      *
-     * @param array<string, array<string>|string> $headers
+     * @param  array<string, array<string>|string>  $headers
      * @return array<string, mixed>
      */
     public static function sanitizeHeaders(array $headers): array
@@ -138,7 +145,7 @@ class ApiTrafficSanitizer
 
             // Non-JSON string: check max size
             if (strlen($body) > self::MAX_PAYLOAD_BYTES) {
-                return substr($body, 0, self::MAX_PAYLOAD_BYTES) . "\n... [TRUNCATED >64KB]";
+                return substr($body, 0, self::MAX_PAYLOAD_BYTES)."\n... [TRUNCATED >64KB]";
             }
 
             return $body;
@@ -153,7 +160,7 @@ class ApiTrafficSanitizer
     protected static function isSensitiveKey(string $key): bool
     {
         foreach (self::$sensitiveKeys as $pattern) {
-            if ($key === $pattern || str_contains($key, $pattern)) {
+            if ($key === $pattern || ($pattern !== 'code' && str_contains($key, $pattern))) {
                 return true;
             }
         }
@@ -161,4 +168,3 @@ class ApiTrafficSanitizer
         return false;
     }
 }
-

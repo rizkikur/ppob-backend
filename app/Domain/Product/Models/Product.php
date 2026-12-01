@@ -4,6 +4,7 @@ namespace App\Domain\Product\Models;
 
 use App\Domain\Ppob\Models\ProductSupplierRoute;
 use App\Domain\Shared\Casts\MoneyCast;
+use App\Domain\Shared\ValueObjects\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -48,6 +49,25 @@ class Product extends Model
     public const TYPE_PREPAID = 'prepaid';
 
     public const TYPE_POSTPAID = 'postpaid';
+
+    public const OPEN_AMOUNT_MIN_CENTS = 1000000;
+
+    public const OPEN_AMOUNT_MAX_CENTS = 1000000000;
+
+    public function isOpenAmount(): bool
+    {
+        return $this->isPrepaid() && str_contains(strtoupper($this->sku_code), 'OPEN');
+    }
+
+    public function isEwallet(): bool
+    {
+        return in_array(strtolower($this->category?->code ?? ''), ['emoney', 'ewallet', 'e-wallet'], true);
+    }
+
+    public function openAmountFee(): Money
+    {
+        return $this->admin_fee_cents ?? Money::fromCents(100000);
+    }
 
     public function isPrepaid(): bool
     {

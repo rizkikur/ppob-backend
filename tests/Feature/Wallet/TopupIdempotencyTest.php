@@ -122,4 +122,31 @@ class TopupIdempotencyTest extends TestCase
         // Pastikan tabel topup_requests tetap hanya memiliki 1 baris (tidak ada duplikasi)
         $this->assertEquals(1, TopupRequest::where('user_id', $this->user->id)->count());
     }
+
+    public function test_topup_detail_returns_current_status_only_for_its_owner(): void
+    {
+        Sanctum::actingAs($this->user);
+        $topup = TopupRequest::create([
+            'user_id' => $this->user->id,
+            'amount_cents' => \App\Domain\Shared\ValueObjects\Money::fromCents(5000000),
+            'method' => 'manual_transfer',
+            'status' => TopupRequest::STATUS_PENDING,
+        ]);
+
+        $this->getJson("/wallet/topup/{$topup->id}")
+            ->assertOk()
+            ->assertJsonPath('data.status', TopupRequest::STATUS_PENDING);
+
+        $topup->update(['status' => TopupRequest::STATUS_PAID]);
+        $this->getJson("/wallet/topup/{$topup->id}")
+            ->assertOk()
+            ->assertJsonPath('data.status', TopupRequest::STATUS_PAID);
+
+        $other = $this->user->replicate();
+        $other->phone = '081255556667';
+        $other->email = 'another-topup-user@example.com';
+        $other->save();
+        Sanctum::actingAs($other);
+        $this->getJson("/wallet/topup/{$topup->id}")->assertNotFound();
+    }
 }

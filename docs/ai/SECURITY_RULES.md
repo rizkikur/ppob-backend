@@ -15,7 +15,7 @@ Untuk mencegah kebocoran PIN saat transaksi:
    - Jika PIN benar ➡️ sistem menerbitkan `pin_verification_token` (UUIDv4) dengan masa aktif 5 menit dan status sekali pakai (*one-time-use*).
    - Jika PIN salah 3x berturut-turut ➡️ akun dikunci sementara selama 15 menit.
 4. **Langkah 3: Pembelian Transaksi**
-   - Endpoint `/api/v1/transactions` hanya menerima `pin_token`. Begitu transaksi diproses, token langsung dihanguskan (*burned*).
+   - Endpoint `/api/v1/transactions` menerima token melalui header `X-Pin-Token`. Lihat `PinTokenMiddleware` untuk urutan validasi dan konsumsi token.
 
 ---
 

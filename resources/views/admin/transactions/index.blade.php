@@ -6,6 +6,8 @@
                 liveEnabled: false,
                 eventSource: null,
                 isFetching: false,
+                tableError: '',
+                pageListeners: null,
                 lastUpdated: 'Baru saja',
 
                 // Async Export States
@@ -20,10 +22,12 @@
                 },
 
                 initManager() {
+                    this.pageListeners = new AbortController();
+                    const { signal } = this.pageListeners;
                     // 1. Dukungan tombol Back / Forward browser
                     window.addEventListener('popstate', () => {
                         this.fetchTable(window.location.href, false);
-                    });
+                    }, { signal });
 
                     // 2. Pause live stream SSE saat tab tidak aktif (hemat resource)
                     document.addEventListener('visibilitychange', () => {
@@ -32,7 +36,7 @@
                         } else if (!document.hidden && this.liveEnabled) {
                             this.startLiveStream();
                         }
-                    });
+                    }, { signal });
 
                     // 3. Tangani klik pagination Next/Prev via AJAX
                     const container = document.getElementById('transaction-table-container');
@@ -47,12 +51,13 @@
                     }
 
                     // 4. Bersihkan koneksi SSE saat seamless navigation berpindah halaman
-                    document.addEventListener('seamless:before-swap', () => {
-                        this.stopLiveStream();
-                        if (this.exportPollingTimer) {
-                            clearInterval(this.exportPollingTimer);
-                        }
-                    }, { once: true });
+                    window.addEventListener('seamless:before-swap', () => this.destroy(), { once: true, signal });
+                },
+
+                destroy() {
+                    this.pageListeners?.abort();
+                    this.stopLiveStream();
+                    clearInterval(this.exportPollingTimer);
                 },
 
                 // Membuat URL Bersih: HANYA memasukkan parameter yang TIDAK KOSONG
@@ -236,6 +241,7 @@
                 async fetchTable(targetUrl = window.location.href, updateHistory = false) {
                     if (this.isFetching) return;
                     this.isFetching = true;
+                    this.tableError = '';
 
                     try {
                         const url = new URL(targetUrl, window.location.origin);
@@ -247,18 +253,21 @@
                             headers: {
                                 'X-Requested-With': 'XMLHttpRequest',
                                 'Accept': 'text/html'
-                            }
+                            },
+                            signal: this.pageListeners.signal
                         });
 
+                        if (!res.ok) throw new Error();
                         if (res.ok) {
                             const html = await res.text();
                             const container = document.getElementById('transaction-table-container');
                             if (container) {
                                 const parser = new DOMParser();
                                 const doc = parser.parseFromString(html, 'text/html');
-                                const newTable = doc.body.firstElementChild;
+                                const newTable = doc.querySelector('[data-transaction-results]');
+                                if (!newTable) throw new Error();
                                 if (newTable) {
-                                    const oldTable = container.querySelector('.bg-slate-800\\/80');
+                                    const oldTable = container.querySelector('[data-transaction-results]');
                                     if (oldTable) {
                                         oldTable.replaceWith(newTable);
                                     } else {
@@ -279,7 +288,9 @@
                             this.lastUpdated = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                         }
                     } catch (e) {
-                        console.error('Gagal memperbarui data transaksi via AJAX:', e);
+                        if (e.name !== 'AbortError') {
+                            this.tableError = 'Data transaksi gagal dimuat. Coba terapkan filter kembali.';
+                        }
                     } finally {
                         this.isFetching = false;
                     }
@@ -421,8 +432,8 @@
         {{-- Page Header --}}
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-                <h1 class="text-2xl font-bold tracking-tight text-white">Manajemen & Monitoring Transaksi</h1>
-                <p class="mt-1 text-sm text-slate-400">Kelola riwayat transaksi PPOB, pantau status upstream, dan lakukan intervensi operasional.</p>
+                <h1 class="text-3xl font-semibold tracking-tight text-white">Transaksi</h1>
+                <p class="mt-1 text-base text-slate-400">Cari transaksi dan periksa status, supplier, serta detail pembayaran.</p>
             </div>
             <div class="flex items-center gap-2">
                 <a href="{{ route('admin.dashboard') }}"
@@ -436,8 +447,10 @@
         {{-- Filter & Search Bar --}}
         @include('admin.transactions.components._filter_bar')
 
+        <p x-show="tableError" x-cloak x-text="tableError" role="alert" class="text-sm text-rose-300"></p>
+
         {{-- Transactions Table Container for AJAX & Live Auto-Refresh --}}
-        <div id="transaction-table-container" class="relative z-10" style="position: relative; z-index: 10;">
+        <div id="transaction-table-container" class="relative z-10" :aria-busy="isFetching">
             {{-- Instant Shimmer / Spinner Loading Overlay (0ms perceived latency) --}}
             <div x-show="isFetching" x-cloak
                  class="absolute inset-0 z-20 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center rounded-2xl transition-all">

@@ -9,7 +9,7 @@ use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Wallet\Models\Wallet;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
 
 class AdminUserManagementService
@@ -24,7 +24,7 @@ class AdminUserManagementService
      *
      * @param array<string, mixed> $filters
      */
-    public function getUsersWithMetrics(array $filters, int $perPage = 15): LengthAwarePaginator
+    public function getUsersWithMetrics(array $filters, int $perPage = 15): Paginator
     {
         $query = User::query()
             ->select([
@@ -70,7 +70,7 @@ class AdminUserManagementService
             $query->where('is_verified', filter_var($filters['is_verified'], FILTER_VALIDATE_BOOLEAN));
         }
 
-        return $query->latest('id')->paginate($perPage)->withQueryString();
+        return $query->latest('id')->simplePaginate($perPage)->withQueryString();
     }
 
     /**

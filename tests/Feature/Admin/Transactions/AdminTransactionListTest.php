@@ -19,10 +19,15 @@ class AdminTransactionListTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private User $user;
+
     private Provider $providerA;
+
     private Provider $providerB;
+
     private Product $productA;
+
     private Product $productB;
 
     protected function setUp(): void
@@ -116,7 +121,7 @@ class AdminTransactionListTest extends TestCase
         $response = $this->get('/admin/transactions');
 
         $response->assertStatus(200);
-        $response->assertSee('Manajemen & Monitoring Transaksi', false);
+        $response->assertSee('data-transaction-results', false);
         $response->assertSee('#'.$trx->id);
         $response->assertSee('081299998888');
         $response->assertSee('REF-DIGI-101');
@@ -383,8 +388,6 @@ class AdminTransactionListTest extends TestCase
         $response->assertSee('081288884444');
         $response->assertSee('Zero-Count O(1) Pagination');
         // Pastikan TIDAK merender seluruh layout / header luar untuk menghemat bandwidth & CPU
-        $response->assertDontSee('Manajemen & Monitoring Transaksi');
+        $response->assertDontSee('Cari transaksi dan periksa status');
     }
 }
-
-

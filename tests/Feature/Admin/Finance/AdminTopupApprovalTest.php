@@ -5,8 +5,10 @@ namespace Tests\Feature\Admin\Finance;
 use App\Domain\Admin\Enums\AdminRole;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Auth\Models\User;
+use App\Domain\Auth\Models\UserTier;
 use App\Domain\Wallet\Models\TopupRequest;
 use App\Domain\Wallet\Models\Wallet;
+use App\Domain\Wallet\Models\WalletMutation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -16,8 +18,11 @@ class AdminTopupApprovalTest extends TestCase
     use RefreshDatabase;
 
     private Admin $financeAdmin;
+
     private Admin $opsAdmin;
+
     private User $user;
+
     private TopupRequest $topup;
 
     protected function setUp(): void
@@ -40,7 +45,7 @@ class AdminTopupApprovalTest extends TestCase
             'is_active' => true,
         ]);
 
-        $tier = \App\Domain\Auth\Models\UserTier::firstOrCreate(
+        $tier = UserTier::firstOrCreate(
             ['name' => 'regular'],
             ['label' => 'Regular', 'description' => 'Pengguna Regular']
         );
@@ -85,6 +90,10 @@ class AdminTopupApprovalTest extends TestCase
         $response->assertOk()
             ->assertSee('Pelanggan Setia')
             ->assertSee('250.000');
+
+        $this->get(route('admin.finance.topups.index', ['search' => $this->topup->id]))
+            ->assertOk()
+            ->assertSee(route('admin.finance.topups.show', $this->topup));
     }
 
     public function test_approving_topup_requires_password_confirmation(): void
@@ -122,6 +131,21 @@ class AdminTopupApprovalTest extends TestCase
             'action' => 'finance.topup_approved',
             'target_id' => (string) $this->topup->id,
         ]);
+
+        $this->post(route('admin.finance.topups.approve', $this->topup))
+            ->assertRedirect(route('admin.finance.topups.show', $this->topup));
+
+        $this->assertSame(35000000, $this->user->wallet->fresh()->balance_cents->toCents());
+        $this->assertSame(1, WalletMutation::query()
+            ->where('reference_type', 'topup')
+            ->where('reference_id', $this->topup->id)
+            ->count());
+
+        $this->get(route('admin.finance.topups.show', $this->topup))
+            ->assertOk()
+            ->assertSee('Saldo setelah mutasi')
+            ->assertSee('Transfer mutasi BCA telah sesuai nominal')
+            ->assertDontSee('Setujui dan tambah saldo');
     }
 
     public function test_confirmed_admin_can_reject_topup_with_reason(): void
@@ -148,5 +172,24 @@ class AdminTopupApprovalTest extends TestCase
             'action' => 'finance.topup_rejected',
             'reason' => 'Penolakan tiket topup #'.$this->topup->id.': Bukti struk palsu dan tidak ada mutasi bank masuk',
         ]);
+    }
+
+    public function test_payment_gateway_topup_cannot_be_approved_or_rejected_manually(): void
+    {
+        $this->topup->update(['method' => 'payment_gateway', 'payment_gateway' => 'midtrans']);
+        $this->actingAs($this->financeAdmin, 'admin');
+        $this->post('/admin/confirm-password', ['password' => 'password123']);
+
+        $this->get(route('admin.finance.topups.show', $this->topup))
+            ->assertOk()
+            ->assertSee('Saldo ditambahkan setelah gateway mengonfirmasi pembayaran.')
+            ->assertDontSee('Setujui dan tambah saldo');
+
+        $this->post(route('admin.finance.topups.approve', $this->topup))->assertSessionHas('error');
+        $this->post(route('admin.finance.topups.reject', $this->topup), ['reason' => 'Pembayaran belum masuk'])
+            ->assertSessionHas('error');
+
+        $this->assertSame(TopupRequest::STATUS_PENDING, $this->topup->fresh()->status);
+        $this->assertSame(10000000, $this->user->wallet->fresh()->balance_cents->toCents());
     }
 }

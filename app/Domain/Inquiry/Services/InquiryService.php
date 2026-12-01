@@ -56,7 +56,9 @@ class InquiryService
             'product_id' => $product->id,
             'customer_number' => $customerNumber,
             'amount_cents' => $amountCents,
-            'admin_fee_cents' => $product->admin_fee_cents?->toCents() ?? 0,
+            'admin_fee_cents' => $product->isOpenAmount()
+                ? $product->openAmountFee()->toCents()
+                : ($product->admin_fee_cents?->toCents() ?? 0),
             'inquiry_ref' => $result['ref'] ?? $customerNumber,
             'provider_response' => $rawResponse,
             'status' => Inquiry::STATUS_SUCCESS,

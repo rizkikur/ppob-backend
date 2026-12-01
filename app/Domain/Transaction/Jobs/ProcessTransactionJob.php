@@ -2,7 +2,10 @@
 
 namespace App\Domain\Transaction\Jobs;
 
+use App\Domain\Ppob\Drivers\MLinkGatewayDriver;
 use App\Domain\Ppob\Services\PpobService;
+use App\Domain\Ppob\Services\ProviderErrorMappingService;
+use App\Domain\Shared\Services\OperationalAlertService;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Services\TransactionService;
 use Illuminate\Bus\Queueable;
@@ -10,6 +13,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Job async untuk mengirim transaksi ke provider PPOB.
@@ -33,11 +37,14 @@ class ProcessTransactionJob implements ShouldQueue
             return;
         }
 
-        $transactionService->markProcessing($tx);
+        $product = $tx->product;
+        $supplier = $tx->supplier ?? $product?->provider;
+        $lookupRef = class_basename($supplier?->driver ?? '') === class_basename(MLinkGatewayDriver::class) ? (string) $tx->id : null;
+        if (! $transactionService->claimForProcessing($tx, $lookupRef)) {
+            return;
+        }
 
         try {
-            $product = $tx->product;
-            $supplier = $tx->supplier ?? $product?->provider;
             $result = $ppobService->pay(
                 $product,
                 $tx->customer_number,
@@ -46,7 +53,7 @@ class ProcessTransactionJob implements ShouldQueue
                 $supplier
             );
 
-            $status = $result['status'] ?? 'failed';
+            $status = $result['status'] ?? 'pending';
 
             // Deteksi kenaikan harga modal dari upstream (Point 2 user request)
             $upstreamCostCents = $result['actual_price_cents']
@@ -66,11 +73,11 @@ class ProcessTransactionJob implements ShouldQueue
                     // Segera nonaktifkan (close) produk agar kerugian terjadi 1x saja & admin bisa sosialisasi ke klien
                     if ($upstreamCostCents >= ($tx->sell_price_cents?->toCents() ?? 0) || config('ppob.auto_freeze_on_price_hike', true)) {
                         $product->update(['is_active' => false]);
-                        \Illuminate\Support\Facades\Log::warning("Produk {$product->sku_code} dinonaktifkan otomatis karena kenaikan modal upstream ({$currentBaseCents} -> {$upstreamCostCents})");
+                        Log::warning("Produk {$product->sku_code} dinonaktifkan otomatis karena kenaikan modal upstream ({$currentBaseCents} -> {$upstreamCostCents})");
 
                         // Alert ke admin via Telegram/email agar segera ditindaklanjuti
                         try {
-                            app(\App\Domain\Shared\Services\OperationalAlertService::class)->notifyProductAutoFrozen(
+                            app(OperationalAlertService::class)->notifyProductAutoFrozen(
                                 $product->sku_code,
                                 $product->name,
                                 $currentBaseCents,
@@ -90,22 +97,22 @@ class ProcessTransactionJob implements ShouldQueue
                     $result['provider_ref'] ?? '',
                     $result['raw'] ?? $result
                 );
-            } elseif ($status === 'pending') {
-                $transactionService->markProcessing(
+            } elseif ($status !== 'failed') {
+                $processing = $transactionService->markProcessing(
                     $tx,
                     $result['provider_ref'] ?? null,
                     $result['raw'] ?? $result
                 );
 
-                // Polling logic per user request (Point 3):
-                // Jika supplier memiliki callback/webhook, tunggu callback (tanpa aggressive auto-poll).
-                // Jika supplier TIDAK memiliki callback, lakukan polling otomatis dimulai pada detik ke-2!
-                if (! $supplier?->supportsCallback()) {
-                    CheckTransactionStatusJob::dispatch($tx)->delay(now()->addSeconds(2));
+                $requiresRequery = $lookupRef !== null && in_array($result['rc'] ?? '', ['', '003', '011'], true);
+                if ($processing->status === Transaction::STATUS_PROCESSING
+                    && $processing->provider_ref
+                    && (! $supplier?->supportsCallback() || $requiresRequery)) {
+                    CheckTransactionStatusJob::dispatch($processing)->delay(now()->addSeconds(2));
                 }
             } else {
                 $upstreamRc = $result['code'] ?? $result['response_code'] ?? $result['rc'] ?? null;
-                $resolvedError = app(\App\Domain\Ppob\Services\ProviderErrorMappingService::class)->resolve(
+                $resolvedError = app(ProviderErrorMappingService::class)->resolve(
                     $supplier,
                     $upstreamRc,
                     $result['message'] ?? 'Provider error'
@@ -120,7 +127,10 @@ class ProcessTransactionJob implements ShouldQueue
                 );
             }
         } catch (\Throwable $e) {
-            $transactionService->failAndRefund($tx, $e->getMessage());
+            Log::warning('Supplier outcome requires reconciliation', [
+                'transaction_id' => $tx->id,
+                'exception' => $e::class,
+            ]);
         }
     }
 
@@ -128,11 +138,17 @@ class ProcessTransactionJob implements ShouldQueue
     {
         /** @var Transaction|null $tx */
         $tx = $this->transaction->fresh(['user']);
-        if ($tx && ! in_array($tx->status, [Transaction::STATUS_SUCCESS, Transaction::STATUS_FAILED, Transaction::STATUS_REFUNDED], true)) {
+        if ($tx?->status === Transaction::STATUS_PENDING) {
             app(TransactionService::class)->failAndRefund(
                 $tx,
-                'Job gagal: '.$exception->getMessage()
+                'Job gagal sebelum pengiriman ke supplier',
+                requiredStatus: Transaction::STATUS_PENDING
             );
+        } elseif ($tx?->status === Transaction::STATUS_PROCESSING) {
+            Log::warning('Transaction worker stopped before supplier outcome was recorded', [
+                'transaction_id' => $tx->id,
+                'exception' => $exception::class,
+            ]);
         }
     }
 }

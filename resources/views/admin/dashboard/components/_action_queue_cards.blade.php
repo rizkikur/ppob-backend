@@ -21,11 +21,9 @@
                 </span>
             </div>
         </div>
-        <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-            <span class="text-slate-400">Diperbarui realtime melalui background worker</span>
-            <a href="{{ route('admin.transactions.index', ['status' => 'pending']) }}" class="text-indigo-400 hover:text-indigo-300 font-medium flex items-center gap-1">
-                Buka Antrean &rarr;
-            </a>
+        <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-800 pt-3 text-sm">
+            <a href="{{ route('admin.transactions.index', ['status' => 'pending']) }}" class="font-medium text-indigo-300 hover:underline">Lihat Pending</a>
+            <a href="{{ route('admin.transactions.index', ['status' => 'processing']) }}" class="font-medium text-indigo-300 hover:underline">Lihat Processing</a>
         </div>
     </div>
 
@@ -51,11 +49,8 @@
                 </span>
             </div>
         </div>
-        <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-            <span class="text-slate-400">Wajib konfirmasi sebelum saldo dikreditkan</span>
-            <a href="{{ route('admin.finance.topups.index', ['status' => 'pending']) }}" class="text-indigo-400 hover:text-indigo-300 font-medium flex items-center gap-1">
-                Verifikasi Bukti &rarr;
-            </a>
+        <div class="mt-4 border-t border-slate-800 pt-3 text-sm">
+            <a href="{{ route('admin.finance.topups.index', ['status' => 'pending']) }}" class="font-medium text-indigo-300 hover:underline">Verifikasi bukti</a>
         </div>
     </div>
 </div>

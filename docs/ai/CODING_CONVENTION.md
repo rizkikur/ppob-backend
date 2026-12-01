@@ -5,6 +5,13 @@ Dokumen ini adalah acuan gaya penulisan kode (*coding style*) untuk memastikan k
 ---
 
 ## 1. Standar Bahasa & Framework
+
+### Antarmuka backoffice
+
+- Gunakan Instrument Sans yang sudah tersedia. Dashboard dan Transaksi memakai judul halaman 30 px, teks pengantar 16 px, serta label filter dan isi tabel 14 px. Pakai angka tabular untuk nominal dan jumlah.
+- Tampilkan antrean yang bisa ditindaklanjuti sebelum ringkasan statistik. Tautan antrean harus mencerminkan status yang dihitung.
+- Pertahankan kontrol live dan tombol refresh manual. Dashboard dan Daftar Transaksi membuka SSE saat admin mengaktifkan live. Hentikan stream saat meninggalkan halaman atau menyembunyikan tab.
+- Tandai hasil tabel dengan `data-transaction-results` agar AJAX mengganti kontainer berdasarkan atribut fungsional.
 * **PHP Version:** PHP 8.3+ (Gunakan fitur modern: constructor property promotion, match expressions, typed properties, union types).
 * **Framework:** Laravel 13.x.
 * **Format Penulisan:** Mengikuti standar PSR-12 dan Laravel Pint.

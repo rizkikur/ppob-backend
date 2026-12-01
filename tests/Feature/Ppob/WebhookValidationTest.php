@@ -84,6 +84,18 @@ class WebhookValidationTest extends TestCase
         return hash_hmac('sha256', $raw, $secret ?? $this->secret);
     }
 
+    public function test_provider_callback_names_are_cacheable_and_preserve_their_urls(): void
+    {
+        $routes = app('router')->getRoutes();
+        $routes->compile();
+
+        $parameters = ['slug' => 'mlink'];
+        $this->assertSame('/callback/mlink', route('webhooks.provider.callback', $parameters, false));
+        $this->assertSame('/api/callback/mlink', route('webhooks.provider.api_callback', $parameters, false));
+        $this->assertSame('/api/v1/callback/mlink', route('api.v1.webhooks.provider.callback', $parameters, false));
+        $this->assertSame('/api/v1/api/callback/mlink', route('api.v1.webhooks.provider.api_callback', $parameters, false));
+    }
+
     public function test_webhook_rejects_missing_signature(): void
     {
         $payload = [
@@ -404,4 +416,3 @@ class WebhookValidationTest extends TestCase
         $this->assertEquals(1, $refundCount);
     }
 }
-

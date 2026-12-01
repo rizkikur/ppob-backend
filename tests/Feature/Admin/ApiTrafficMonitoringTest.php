@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Domain\Admin\Enums\AdminRole;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Models\ApiTrafficLog;
 use App\Domain\Auth\Models\User;
+use App\Domain\Auth\Models\UserTier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ApiTrafficMonitoringTest extends TestCase
@@ -14,33 +17,36 @@ class ApiTrafficMonitoringTest extends TestCase
 
     public function test_api_request_records_traffic_log_with_request_id_and_duration(): void
     {
-        // Request to public route (health check or version)
-        $response = $this->getJson('/up');
+        $tier = UserTier::create(['name' => 'regular', 'label' => 'Regular']);
+        $user = User::create(['name' => 'Traffic test user', 'phone' => '081234567890', 'user_tier_id' => $tier->id, 'is_active' => true]);
+        Sanctum::actingAs($user);
+
+        $response = $this->getJson('/api/v1/products/categories');
 
         $response->assertStatus(200);
         $this->assertTrue($response->headers->has('X-Request-Id'));
 
         $this->assertDatabaseHas('api_traffic_logs', [
             'method' => 'GET',
-            'endpoint' => '/up',
+            'endpoint' => '/api/v1/products/categories',
             'http_status' => 200,
         ]);
 
-        $log = ApiTrafficLog::where('endpoint', '/up')->first();
+        $log = ApiTrafficLog::where('endpoint', '/api/v1/products/categories')->first();
         $this->assertNotNull($log);
         $this->assertGreaterThanOrEqual(0, $log->response_time_ms);
-        $this->assertNotEmpty($log->request_id);
+        $this->assertSame($response->headers->get('X-Request-Id'), $log->request_id);
     }
 
     public function test_unauthenticated_api_request_records_401_traffic_log(): void
     {
-        $response = $this->getJson('/api/v1/user/profile');
+        $response = $this->getJson('/api/v1/auth/me');
 
         $response->assertStatus(401);
 
         $this->assertDatabaseHas('api_traffic_logs', [
             'method' => 'GET',
-            'endpoint' => '/api/v1/user/profile',
+            'endpoint' => '/api/v1/auth/me',
             'http_status' => 401,
         ]);
     }
@@ -71,9 +77,7 @@ class ApiTrafficMonitoringTest extends TestCase
 
     public function test_admin_can_view_traffic_monitoring_page(): void
     {
-        $admin = Admin::factory()->create([
-            'role' => \App\Domain\Admin\Enums\AdminRole::SUPER_ADMIN,
-        ]);
+        $admin = $this->createAdmin();
 
         $response = $this->actingAs($admin, 'admin')->get(route('admin.traffic.index'));
 
@@ -84,7 +88,7 @@ class ApiTrafficMonitoringTest extends TestCase
 
     public function test_admin_can_fetch_traffic_log_detail_as_json(): void
     {
-        $admin = Admin::factory()->create();
+        $admin = $this->createAdmin();
 
         $log = ApiTrafficLog::create([
             'request_id' => 'req-test-uuid-1234',
@@ -156,5 +160,15 @@ class ApiTrafficMonitoringTest extends TestCase
             'request_id' => 'recent-req-1',
         ]);
     }
-}
 
+    private function createAdmin(): Admin
+    {
+        return Admin::create([
+            'name' => 'Traffic test admin',
+            'email' => 'traffic-admin@example.test',
+            'password' => 'traffic-test-password',
+            'role' => AdminRole::SUPER_ADMIN,
+            'is_active' => true,
+        ]);
+    }
+}

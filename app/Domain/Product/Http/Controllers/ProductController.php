@@ -2,6 +2,7 @@
 
 namespace App\Domain\Product\Http\Controllers;
 
+use App\Domain\Ppob\Drivers\SandboxDriver;
 use App\Domain\Product\Http\Resources\CategoryResource;
 use App\Domain\Product\Http\Resources\ProductResource;
 use App\Domain\Product\Models\Product;
@@ -35,7 +36,7 @@ class ProductController extends ApiController
     {
         $user = $request->user();
 
-        $products = Product::with(['provider', 'category'])
+        $products = Product::with($this->pricingService->catalogRelations($user))
             ->active()
             ->when($request->input('category'), function ($q, $cat) {
                 $q->whereHas('category', fn ($c) => $c->where('code', $cat));
@@ -77,7 +78,8 @@ class ProductController extends ApiController
             );
         }
 
-        $provider = Provider::where('code', $providerCode)
+        $sandbox = SandboxDriver::enabled();
+        $provider = Provider::where('code', $sandbox ? SandboxDriver::PROVIDER_CODE : $providerCode)
             ->where('is_active', true)
             ->first();
 
@@ -92,9 +94,10 @@ class ProductController extends ApiController
         $user = $request->user();
         $categoryCode = $request->input('category');
 
-        $products = Product::with(['provider', 'category'])
+        $products = Product::with($this->pricingService->catalogRelations($user))
             ->active()
             ->where('provider_id', $provider->id)
+            ->when($sandbox, fn ($query) => $query->whereHas('operator', fn ($operator) => $operator->where('code', strtoupper($providerCode))))
             ->where('product_type', Product::TYPE_PREPAID)
             ->when($categoryCode, function ($q, $cat) {
                 $q->whereHas('category', fn ($c) => $c->where('code', $cat));

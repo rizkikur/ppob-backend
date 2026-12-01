@@ -17,7 +17,7 @@ class SupplierLoggerService
         string $endpoint,
         mixed $requestPayload,
         mixed $responsePayload,
-        int $httpStatus,
+        ?int $httpStatus,
         int $durationMs,
         ?string $tracerId = null,
         ?int $transactionId = null
@@ -50,7 +50,8 @@ class SupplierLoggerService
         mixed $callbackPayload,
         int $httpStatus = 200,
         ?string $tracerId = null,
-        ?int $transactionId = null
+        ?int $transactionId = null,
+        ?array $responsePayload = null
     ): void {
         try {
             SupplierApiLog::create([
@@ -61,7 +62,7 @@ class SupplierLoggerService
                 'action' => 'WebhookCallback',
                 'endpoint' => $endpoint,
                 'request_payload' => ApiTrafficSanitizer::sanitizePayload($callbackPayload),
-                'response_payload' => ['status' => 'acknowledged', 'code' => $httpStatus],
+                'response_payload' => ApiTrafficSanitizer::sanitizePayload($responsePayload),
                 'http_status' => $httpStatus,
                 'duration_ms' => 0,
                 'created_at' => now(),
@@ -71,4 +72,3 @@ class SupplierLoggerService
         }
     }
 }
-

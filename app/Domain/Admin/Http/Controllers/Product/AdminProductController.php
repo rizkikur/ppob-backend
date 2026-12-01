@@ -14,6 +14,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class AdminProductController extends Controller
@@ -29,9 +30,16 @@ class AdminProductController extends Controller
     {
         $filters = $request->only(['q', 'category_id', 'operator_id', 'provider_id', 'is_active', 'product_type']);
         $products = $this->productService->filterProducts($filters);
-        $categories = ProductCategory::query()->orderBy('name')->get();
-        $operators = \App\Domain\Product\Models\Operator::query()->active()->orderBy('name')->get();
-        $providers = Provider::query()->orderBy('name')->get();
+
+        if ($request->ajax() || $request->header('X-Live-Refresh') === '1') {
+            return view('admin.products.components._product_table', [
+                'products' => $products,
+            ]);
+        }
+
+        $categories = collect(Cache::remember('admin:dropdown:categories:arr', 300, fn () => ProductCategory::query()->toBase()->select(['id', 'name'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
+        $operators = collect(Cache::remember('admin:dropdown:operators:arr', 300, fn () => \App\Domain\Product\Models\Operator::query()->active()->toBase()->select(['id', 'name'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
+        $providers = collect(Cache::remember('admin:dropdown:providers:arr', 300, fn () => Provider::query()->toBase()->select(['id', 'name', 'code', 'driver'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
 
         return view('admin.products.index', [
             'products' => $products,

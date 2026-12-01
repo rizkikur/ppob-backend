@@ -10,6 +10,7 @@ Dokumen ini menjelaskan arsitektur, alur transaksi, spesifikasi API, pemetaan Re
 - **Kode Provider di Sistem**: `mlink`
 - **Driver Class**: `App\Domain\Ppob\Drivers\MLinkGatewayDriver`
 - **Protokol**: HTTP POST over TLS (JSON)
+- **CA untuk lingkungan dev**: Bila PHP tidak memakai certificate store sistem, atur `PPOB_MLINK_CA_BUNDLE` ke path PEM CA tepercaya, atau set `ca_bundle` pada konfigurasi supplier M-Link setempat. Laravel tetap memverifikasi sertifikat dan hostname.
 - **Header HTTP**: `Content-Type: application/json`
 - **URL Endpoint**: `http(s)://endpoint_url:[port]/json`
 - **Model Transaksi**: Hybrid Synchronous & Asynchronous:
@@ -216,7 +217,7 @@ Berdasarkan dokumen QA supplier, nomor-nomor berikut digunakan untuk pengujian o
 3. **Penyelarasan Error Transaksi**:
    Ketika M-Link Gateway mengembalikan respon gagal atau pending, `ProviderErrorMappingService` mencocokkan field `body.rc` dengan database `provider_error_mappings`. Hasil mapping menentukan apakah sistem melakukan retry/failover (`is_retryable = true`) atau mengembalikan pesan kegagalan ramah pengguna kepada pelanggan.
 4. **Webhook Callback**:
-   M-Link Gateway mengirimkan callback notifikasi ke endpoint `/api/callback/mlink`. `WebhookController` memverifikasi signature dan memperbarui status transaksi menjadi `SUCCESS` atau `FAILED` beserta pencatatan serial number.
+   FillBill menerima callback di `/api/callback/mlink` dan mencocokkan `header.req_id` atau `req_id` dengan transaksi supplier terkait. Callback menjadwalkan `CekStatus` memakai referensi itu. Status akhir, SN, dan refund mengikuti hasil `CekStatus` dari M-Link.
 
 ---
 

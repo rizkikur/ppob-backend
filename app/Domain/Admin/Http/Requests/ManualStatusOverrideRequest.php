@@ -24,7 +24,6 @@ class ManualStatusOverrideRequest extends FormRequest
                     Transaction::STATUS_PROCESSING,
                     Transaction::STATUS_SUCCESS,
                     Transaction::STATUS_FAILED,
-                    Transaction::STATUS_REFUNDED,
                 ]),
             ],
             'reason' => ['required', 'string', 'min:10', 'max:255'],

@@ -3,6 +3,9 @@
 namespace App\Domain\Ppob\Services;
 
 use App\Domain\Ppob\Contracts\PpobProviderInterface;
+use App\Domain\Ppob\Drivers\MLinkGatewayDriver;
+use App\Domain\Ppob\Drivers\SandboxDriver;
+use App\Domain\Ppob\Models\ProductSupplierRoute;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Shared\Exceptions\BusinessException;
@@ -28,7 +31,7 @@ class PpobService
         $actualProvider = $provider;
         if (! $actualProvider) {
             try {
-                $route = app(\App\Domain\Ppob\Services\SupplierRoutingService::class)->resolve($product);
+                $route = app(SupplierRoutingService::class)->resolve($product);
                 $actualProvider = $route->provider;
             } catch (\Throwable) {
                 $actualProvider = $product->provider;
@@ -40,6 +43,9 @@ class PpobService
         }
 
         $driver = $this->resolveDriver($product, $actualProvider);
+        if ($driver instanceof SandboxDriver) {
+            return $driver->inquiry($customerNumber, $product->sku_code);
+        }
         $providerCode = $actualProvider?->code ?? 'default';
 
         $cb = $this->getCircuitBreaker();
@@ -77,6 +83,9 @@ class PpobService
         }
 
         $driver = $this->resolveDriver($product, $actualProvider);
+        if ($driver instanceof SandboxDriver) {
+            return $driver->pay($customerNumber, $product->sku_code, $amount, $transactionRef);
+        }
         $providerCode = $actualProvider?->code ?? 'default';
 
         $cb = $this->getCircuitBreaker();
@@ -87,7 +96,7 @@ class PpobService
         try {
             $supplierSku = $product->sku_code;
             if ($actualProvider) {
-                $route = \App\Domain\Ppob\Models\ProductSupplierRoute::where('product_id', $product->id)
+                $route = ProductSupplierRoute::where('product_id', $product->id)
                     ->where('provider_id', $actualProvider->id)
                     ->where('is_active', true)
                     ->first();
@@ -96,7 +105,9 @@ class PpobService
                 }
             }
 
-            $result = $driver->pay($customerNumber, $supplierSku, $amount, $transactionRef);
+            $result = $driver instanceof MLinkGatewayDriver
+                ? $driver->pay($customerNumber, $supplierSku, $amount, $transactionRef, $actualProvider)
+                : $driver->pay($customerNumber, $supplierSku, $amount, $transactionRef);
 
             if (($result['status'] ?? '') === 'failed') {
                 $cb->recordFailure($providerCode);
@@ -118,7 +129,9 @@ class PpobService
     {
         $driver = $this->resolveDriver($product, $provider);
 
-        return $driver->checkStatus($providerRef);
+        return $driver instanceof MLinkGatewayDriver
+            ? $driver->checkStatus($providerRef, $provider ?? $product->provider)
+            : $driver->checkStatus($providerRef);
     }
 
     /**
@@ -164,6 +177,7 @@ class PpobService
             'pdam' => 'PdamDriver',
             'mlink' => 'MLinkGatewayDriver',
             'mlink_gateway' => 'MLinkGatewayDriver',
+            SandboxDriver::PROVIDER_CODE => SandboxDriver::class,
         ];
 
         $code = strtolower(trim($providerCode));
@@ -178,7 +192,7 @@ class PpobService
             ? $driverName
             : 'App\\Domain\\Ppob\\Drivers\\'.$driverName;
 
-        if (! class_exists($driverClass)) {
+        if (! SandboxDriver::allows($driverName) || ! class_exists($driverClass)) {
             throw BusinessException::providerUnavailable($displayName);
         }
 

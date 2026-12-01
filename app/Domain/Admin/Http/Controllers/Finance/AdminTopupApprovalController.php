@@ -5,8 +5,11 @@ namespace App\Domain\Admin\Http\Controllers\Finance;
 use App\Domain\Admin\Http\Requests\ApproveTopupRequest;
 use App\Domain\Admin\Http\Requests\RejectTopupRequest;
 use App\Domain\Admin\Models\Admin;
+use App\Domain\Admin\Models\AdminAuditLog;
 use App\Domain\Admin\Services\AdminFinanceService;
+use App\Domain\Shared\Exceptions\BusinessException;
 use App\Domain\Wallet\Models\TopupRequest;
+use App\Domain\Wallet\Models\WalletMutation;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,10 +46,27 @@ class AdminTopupApprovalController extends Controller
      */
     public function show(TopupRequest $topup): View
     {
-        $topup->loadMissing(['user.wallet.mutations' => fn ($q) => $q->latest()->limit(10)]);
+        $topup->loadMissing('user.wallet');
+
+        $mutation = WalletMutation::query()
+            ->where('user_id', $topup->user_id)
+            ->where('reference_type', WalletMutation::REF_TOPUP)
+            ->where('reference_id', $topup->id)
+            ->where('type', WalletMutation::TYPE_CREDIT)
+            ->latest('id')
+            ->first();
+
+        $decision = AdminAuditLog::with('admin')
+            ->where('target_type', class_basename($topup))
+            ->where('target_id', (string) $topup->id)
+            ->whereIn('action', ['finance.topup_approved', 'finance.topup_rejected'])
+            ->latest('id')
+            ->first();
 
         return view('admin.finance.topups.show', [
             'topup' => $topup,
+            'mutation' => $mutation,
+            'decision' => $decision,
         ]);
     }
 
@@ -58,15 +78,15 @@ class AdminTopupApprovalController extends Controller
         /** @var Admin $admin */
         $admin = auth('admin')->user();
 
-        $this->financeService->approveTopup(
-            topup: $topup,
-            admin: $admin,
-            notes: $request->validated('notes')
-        );
+        try {
+            $this->financeService->approveTopup($topup, $admin, $request->validated('notes'));
+        } catch (BusinessException $exception) {
+            return redirect()->route('admin.finance.topups.show', $topup)->with('error', $exception->getMessage());
+        }
 
         return redirect()
-            ->route('admin.finance.topups.index')
-            ->with('success', "Tiket top-up #{$topup->id} berhasil disetujui. Saldo telah dikreditkan ke dompet user.");
+            ->route('admin.finance.topups.show', $topup)
+            ->with('success', 'Top-up sudah disetujui. Rincian kredit tersedia di mutasi saldo.');
     }
 
     /**
@@ -77,14 +97,14 @@ class AdminTopupApprovalController extends Controller
         /** @var Admin $admin */
         $admin = auth('admin')->user();
 
-        $this->financeService->rejectTopup(
-            topup: $topup,
-            admin: $admin,
-            reason: $request->validated('reason')
-        );
+        try {
+            $this->financeService->rejectTopup($topup, $admin, $request->validated('reason'));
+        } catch (BusinessException $exception) {
+            return redirect()->route('admin.finance.topups.show', $topup)->with('error', $exception->getMessage());
+        }
 
         return redirect()
-            ->route('admin.finance.topups.index')
-            ->with('success', "Tiket top-up #{$topup->id} telah ditolak.");
+            ->route('admin.finance.topups.show', $topup)
+            ->with('success', 'Top-up ditolak. Alasan penolakan disimpan di riwayat persetujuan.');
     }
 }

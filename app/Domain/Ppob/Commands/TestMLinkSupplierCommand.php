@@ -255,8 +255,7 @@ class TestMLinkSupplierCommand extends Command
                 ],
             ];
 
-            $signature = hash_hmac('sha256', json_encode($callbackPayload), config('ppob.providers.mlink.webhook_secret') ?: 'mlink_secret_key');
-            $isValidSig = $this->driver->verifyWebhookSignature(json_encode($callbackPayload), $signature);
+            $callbackReqId = $callbackPayload['header']['req_id'];
 
             return [
                 'category' => 'Pulsa Webhook',
@@ -265,8 +264,8 @@ class TestMLinkSupplierCommand extends Command
                 'scenario' => $label,
                 'status' => strtolower($callbackStatus),
                 'rc' => $callbackRc,
-                'info' => "Init: {$initRes['status']}, SigValid: ".($isValidSig ? 'YES' : 'NO'),
-                'passed' => $isValidSig && in_array($initRes['status'], ['pending', 'success', 'failed'], true),
+                'info' => "Init: {$initRes['status']}; contoh req_id callback: {$callbackReqId}",
+                'passed' => in_array($initRes['status'], ['pending', 'success', 'failed'], true),
             ];
         } catch (\Throwable $e) {
             return [

@@ -11,6 +11,7 @@ use App\Domain\Product\Models\Provider;
 use App\Domain\Transaction\Jobs\ProcessTransactionJob;
 use App\Domain\Wallet\Models\Wallet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -148,7 +149,16 @@ class PartnerTransactionTest extends TestCase
     public function test_get_products_applies_custom_partner_pricing_and_fallback(): void
     {
         $headers = $this->partnerHeaders($this->partner, 'GET', '/partner/products');
-        $response = $this->getJson('/partner/products', $headers);
+        DB::enableQueryLog();
+        try {
+            $response = $this->getJson('/partner/products?category=pulsa', $headers);
+            $priceQueries = collect(DB::getQueryLog())
+                ->filter(fn ($query) => str_contains($query['query'], 'partner_product_prices'))->count();
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $this->assertSame(1, $priceQueries);
 
         $response->assertStatus(200)
             ->assertJson(['success' => true]);
@@ -265,6 +275,14 @@ class PartnerTransactionTest extends TestCase
                 'success' => false,
                 'error_code' => 'IDEMPOTENCY_CONFLICT',
             ]);
+
+        $payload['customer_number'] = '081234567891';
+        $headers = $this->partnerHeaders($this->partner, 'POST', '/api/v1/partner/transactions', $payload, 'idemp-replay-key-002');
+
+        $this->postJson('/api/v1/partner/transactions', $payload, $headers)->assertConflict()
+            ->assertJsonPath('error_code', 'IDEMPOTENCY_PAYLOAD_MISMATCH')
+            ->assertJsonMissingPath('data');
+        $this->assertDatabaseCount('transactions', 1);
     }
 
     public function test_create_transaction_insufficient_balance_returns_422(): void

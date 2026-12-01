@@ -41,7 +41,7 @@ Dokumen ini memetakan seluruh modul domain, lokasi file model, service, controll
   - `Models/ProcessedWebhookEvent.php`: Idempotency event webhook supplier.
 * **Service:**
   - `Services/PpobService.php`: Fasade eksekusi transaksi PPOB.
-  - `Services/CircuitBreakerService.php`: Circuit breaker Redis untuk supplier.
+  - `Services/CircuitBreakerService.php`: Circuit breaker supplier dengan Laravel Cache.
   - `Services/SupplierLoggerService.php`: Helper pencatat outbound & callback supplier.
 * **Drivers Gateway:**
   - `Drivers/MLinkGatewayDriver.php`: Integrasi vendor M-Link Gateway H2H JSON v1.0.

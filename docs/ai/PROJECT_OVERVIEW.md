@@ -11,6 +11,8 @@ Sistem dirancang untuk mendukung 3 jenis konsumen:
 ---
 
 ## 2. Target Kapasitas & Skalabilitas
+Angka berikut adalah target desain. Lihat [audit awal](PRODUCTION_REVIEW.md) untuk status pengukuran.
+
 * **Throughput:** Target pemrosesan puncak (peak) 50 – 100 RPS (Request Per Second) dengan latensi rata-rata < 1,5 detik per transaksi.
 * **Kapasitas Tahunan:** Dirancang untuk menampung 1.000.000+ transaksi per tahun.
 * **High Availability & Anti-Fraud:** 
@@ -27,8 +29,8 @@ Sistem dirancang untuk mendukung 3 jenis konsumen:
 | **Framework** | Laravel 13.x | PHP 8.3+, Typed Properties, Native Attributes |
 | **Arsitektur** | Modular Monolith (DDD) | Pemisahan domain yang bersih dan terisolasi |
 | **Database** | SQLite (Dev) / PostgreSQL (Prod) | Mendukung native JSONB, partitioned tables, row-level locks |
-| **Cache & Queue** | Redis + Laravel Horizon | Queue terisolasi per provider (*named queue*) |
-| **Keamanan** | Laravel Sanctum, HMAC-SHA256, mTLS | Enkripsi data, 2FA TOTP, one-time PIN token |
+| **Cache & Queue** | Laravel Cache dan Queue | Driver mengikuti konfigurasi lingkungan. Ada named queue per supplier dan konfigurasi supervisor Horizon. |
+| **Keamanan** | Laravel Sanctum, HMAC-SHA256 | Enkripsi data, 2FA TOTP, one-time PIN token |
 | **Admin UI** | Tailwind CSS + Alpine.js | Dark mode dashboard, CSP nonce security, live telemetri |
 | **Upstream Gateway** | M-Link H2H JSON v1.0, Digiflazz, Mock Engine | Driver modular `PpobProviderInterface` |
 | **Payment Gateway** | Midtrans, Xendit, Fake Driver | Top-up otomatis via Virtual Account & QRIS |

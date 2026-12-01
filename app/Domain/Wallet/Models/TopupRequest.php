@@ -73,6 +73,11 @@ class TopupRequest extends Model
         return $this->status === self::STATUS_PENDING;
     }
 
+    public function isManualTransfer(): bool
+    {
+        return $this->method === 'manual_transfer';
+    }
+
     public function getPaymentUrl(): ?string
     {
         return $this->gateway_payload['payment_url'] ?? null;

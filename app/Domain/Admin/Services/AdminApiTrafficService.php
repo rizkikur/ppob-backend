@@ -3,7 +3,7 @@
 namespace App\Domain\Admin\Services;
 
 use App\Domain\Admin\Models\ApiTrafficLog;
-use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -116,14 +116,14 @@ class AdminApiTrafficService
      *
      * @param array<string, mixed> $filters
      * @param int $perPage
-     * @return LengthAwarePaginator
+     * @return Paginator
      */
-    public function getPaginatedLogs(array $filters = [], int $perPage = 25): LengthAwarePaginator
+    public function getPaginatedLogs(array $filters = [], int $perPage = 25): Paginator
     {
         return ApiTrafficLog::query()
             ->filter($filters)
             ->orderByDesc('id')
-            ->paginate($perPage)
+            ->simplePaginate($perPage)
             ->withQueryString();
     }
 

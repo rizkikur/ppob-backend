@@ -58,16 +58,19 @@ class PartnerController extends ApiController
         $products = Product::query()
             ->where('is_active', true)
             ->with(['category', 'provider'])
-            ->when($request->query('category'), function ($q, $slug) {
-                $q->whereHas('category', fn ($c) => $c->where('slug', $slug));
+            ->when($request->query('category'), function ($q, $code) {
+                $q->whereHas('category', fn ($c) => $c->where('code', $code));
             })
             ->when($request->query('type'), function ($q, $type) {
                 $q->where('product_type', $type);
             })
             ->get();
 
-        $resourceCollection = $products->map(function ($product) use ($partner) {
-            $price = $partner->getPriceForProduct($product);
+        $prices = $partner->productPrices()->where('is_active', true)->whereIn('product_id', $products->modelKeys())
+            ->get()->keyBy('product_id');
+
+        $resourceCollection = $products->map(function ($product) use ($partner, $prices) {
+            $price = $partner->getPriceForProduct($product, $prices);
 
             return new PartnerProductResource($product, $price);
         });

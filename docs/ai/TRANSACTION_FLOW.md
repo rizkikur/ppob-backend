@@ -1,93 +1,20 @@
-# TRANSACTION_FLOW.md — Alur Transaksi PPOB & State Machine
+# Alur transaksi PPOB
 
-Dokumen ini menjelaskan alur siklus hidup (*lifecycle*) transaksi PPOB prabayar, pascabayar, penanganan kegagalan, dan rekonsiliasi.
+## Pembelian dan pembayaran pelanggan
 
----
+1. Klien melakukan verifikasi PIN melalui route keamanan. Saat membuat order lewat `POST /api/v1/transactions`, kirim token pada header `X-Pin-Token`, bersama Bearer token dan `Idempotency-Key`. Body memakai `sku_code`, `customer_number`, serta `inquiry_id` atau `amount` jika berlaku.
+2. `routes/api/transactions.php` menerapkan middleware idempotensi sebelum middleware PIN. `TransactionController::store()` mencari produk aktif lalu memanggil `TransactionService::create()`.
+3. Service menghitung harga dari katalog, tier, atau inquiry sesuai produk, lalu menyelesaikan routing supplier sebelum membuka transaksi database. Jika routing gagal di tahap ini, debit belum dilakukan.
+4. Middleware mencatat `Idempotency-Key` dan hash request sebelum memproses order. Di transaksi database yang sama, service membuat order `PENDING` dan `WalletService` mencatat debit langsung dengan ID order. Setelah commit, `ProcessTransactionJob` dikirim ke named queue. Controller mengembalikan HTTP 201. Pengulangan dengan operasi dan input yang sama mendapat HTTP 409 `IDEMPOTENCY_CONFLICT` beserta respons pertama jika hash tersedia. Operasi atau input berbeda mendapat HTTP 409 `IDEMPOTENCY_PAYLOAD_MISMATCH`. Key lama tanpa hash tetap menghasilkan `IDEMPOTENCY_CONFLICT` tanpa data respons pertama. Respons gagal membatalkan pencatatan key sehingga request dapat diperbaiki dan dicoba lagi.
 
-## 1. State Machine Transaksi
+## Inquiry dan pembayaran pascabayar
 
-```mermaid
-stateDiagram-v2
-    [*] --> PENDING : 1. User Submit Order & Validasi Idempotency
-    PENDING --> PROCESSING : 2. Debet Saldo Dompet (Row Lock) & Dispatch ke Queue Supplier
-    
-    state PROCESSING {
-        [*] --> OutboundSupplier : Hit Provider Upstream
-        OutboundSupplier --> WaitCallback : Provider Return PROCESSING / PENDING
-        OutboundSupplier --> ImmediateSuccess : Provider Return SUCCESS (Synchronous)
-        OutboundSupplier --> ImmediateFail : Provider Return FAILED
-    }
+`POST /api/v1/inquiry` memanggil supplier melalui `InquiryService` dan menyimpan hasil serta masa berlaku inquiry. TTL mengikuti `ppob.inquiry.expire_minutes`, dengan fallback 10 menit di service. Saat membuat transaksi pascabayar, klien mengirim `inquiry_id`. Service memvalidasi inquiry dan menggunakan nominal tagihan serta biaya admin untuk debit.
 
-    PROCESSING --> SUCCESS : Provider Konfirmasi Sukses + SN Terbit
-    PROCESSING --> FAILED : Provider Konfirmasi Gagal (No HP Salah, dsb.)
-    
-    FAILED --> REFUNDED : Auto-Refund Saldo Dompet Seketika
-    SUCCESS --> REFUNDED : Manual Refund oleh Admin via Backoffice
-    
-    REFUNDED --> [*]
-    SUCCESS --> [*]
-```
+## Partner, supplier, dan status akhir
 
----
-
-## 2. Alur Pembelian Prabayar (Prepaid: Pulsa, Data, Token PLN, E-Wallet)
-
-1. **Client Request:**
-   - User memilih SKU produk dan memasukkan nomor tujuan.
-   - User memverifikasi PIN melalui security challenge ➡️ menghasilkan `pin_token`.
-   - Client mengirimkan:
-     `POST /api/v1/transactions` dengan header `Idempotency-Key: {UUID}` dan payload:
-     `{ "product_id": 1, "customer_number": "081234567890", "pin_token": "..." }`.
-
-2. **Validasi & Harga:**
-   - Sistem memvalidasi `pin_token` (harus valid & belum expired).
-   - Harga jual selalu diambil dari database server (`product.sell_price_cents`), harga input dari klien **diabaikan**.
-
-3. **Atomic Balance Lock & Mutation:**
-   - Di dalam database transaction:
-     ```php
-     $wallet = Wallet::where('user_id', $user->id)->lockForUpdate()->first();
-     ```
-   - Cek saldo cukup: jika saldo < harga jual ➡️ throw `BusinessException('INSUFFICIENT_BALANCE', 422)`.
-   - Potong saldo dompet & buat record `wallet_mutations` dengan kategori `transaction`.
-   - Buat record transaksi di tabel `transactions` dengan status `PENDING`.
-
-4. **Routing Supplier & Circuit Breaker:**
-   - `SupplierRoutingService` mencari supplier prioritas utama (misal M-Link).
-   - Cek Circuit Breaker: jika M-Link statusnya `OPEN` (gangguan) dan klien mengizinkan failover ➡️ dialihkan ke Digiflazz (failover route).
-   - Jika semua provider gangguan ➡️ transaksi langsung gagal dan saldo dikembalikan (*refund*) seketika.
-
-5. **Eksekusi Supplier (Outbound Hit):**
-   - Driver gateway (`MLinkGatewayDriver`) mengirim HTTP POST request ke vendor upstream.
-   - Waktu hit out `[OUT]`, target URL, dan request payload dicatat ke `supplier_api_logs`.
-   - Respon vendor diterima:
-     - **Jika Langsung SUKSES:** Status transaksi diubah menjadi `SUCCESS`, simpan Serial Number (SN), kirim respon sukses ke klien.
-     - **Jika PROCESSING / PENDING:** Status transaksi diubah menjadi `PROCESSING`, kembalikan respon pending ke klien, dan sistem menunggu notifikasi Webhook Callback dari vendor.
-     - **Jika GAGAL:** Transaksi diubah menjadi `FAILED` ➡️ `TransactionService::failAndRefund()` otomatis mengembalikan saldo user 100% dan mencatat mutasi refund.
-
----
-
-## 3. Alur Pembayaran Pascabayar (Postpaid: PLN Pasca, BPJS, PDAM)
-
-1. **Fase 1: Inquiry Tagihan (`POST /api/v1/inquiry`)**
-   - Sistem menembak ke vendor upstream untuk mengecek status tagihan pelanggan.
-   - Vendor mengembalikan nama pelanggan, lembar tagihan, nominal pokok, dan biaya admin.
-   - Sistem menyimpan data ke tabel `inquiries` dan menerbitkan `inquiry_ref`.
-
-2. **Fase 2: Pembayaran Tagihan (`POST /api/v1/transactions`)**
-   - Klien mengirimkan `inquiry_id` yang valid.
-   - Sistem memvalidasi nominal pembayaran sama persis dengan hasil inquiry yang belum expired (TTL 15 menit).
-   - Saldo didebet sebesar `(nominal pokok + biaya admin)`.
-   - Transaksi dibayar ke supplier ➡️ jika sukses, struk/SN diterbitkan.
-
----
-
-## 4. Penanganan Transaksi Nyangkut (Stale Reconciliation)
-* Transaksi berstatus `PROCESSING` yang tidak menerima kabar lebih dari 30 menit otomatis diperiksa oleh background job scheduler:
-  ```sh
-  php artisan ppob:transactions:reconcile --stale-minutes=30 --auto-resolve
-  ```
-* Job ini akan melakukan re-query status ke provider:
-  - Jika provider menyatakan sukses ➡️ update menjadi `SUCCESS` + simpan SN.
-  - Jika provider menyatakan gagal/expired ➡️ update menjadi `FAILED` + auto-refund saldo user.
-
+- Jalur partner masuk lewat `routes/partner.php`, lalu membuat order melalui `TransactionService::createForPartner()`. Jalur ini memakai autentikasi partner dan aturan pricing serta routing partner.
+- `ProcessTransactionJob` memuat transaksi `PENDING`, mengubahnya menjadi `PROCESSING`, lalu mengirim order ke supplier yang dipilih. Pemilihan supplier cadangan dilakukan sebelum pengiriman order. Status yang belum final dapat ditindaklanjuti melalui callback atau pengecekan status provider.
+- `TransactionService::markSuccess()` mengunci baris saat menyimpan keberhasilan. `failAndRefund()` mengunci baris, menyimpan status `FAILED`, lalu mengkreditkan saldo dan mencatat mutasi refund dalam transaksi database. Refund manual punya jalur admin tersendiri.
+- Transaksi partner dapat menghasilkan pengiriman webhook keluar. Scheduler menjalankan rekonsiliasi transaksi `PROCESSING` yang stale dan retry pengiriman webhook partner.
+- Test utama ada di `tests/Feature/{Transaction,Inquiry,Wallet,Partner,Ppob}/`. Lihat [audit awal](PRODUCTION_REVIEW.md) untuk verifikasi antrean dan konkurensi yang masih diperlukan.

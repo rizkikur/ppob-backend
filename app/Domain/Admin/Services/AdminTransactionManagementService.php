@@ -7,6 +7,7 @@ use App\Domain\Partner\Jobs\DeliverWebhookJob;
 use App\Domain\Partner\Models\WebhookDelivery;
 use App\Domain\Ppob\Services\PpobService;
 use App\Domain\Transaction\Models\Transaction;
+use App\Domain\Transaction\Services\TransactionService;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
 use Illuminate\Contracts\Pagination\Paginator;
@@ -272,26 +273,26 @@ class AdminTransactionManagementService
      */
     public function requeryProvider(Transaction $transaction, Admin $admin): array
     {
-        $transaction->loadMissing(['product.provider', 'user']);
+        $transaction->loadMissing(['product.provider', 'supplier', 'user']);
 
         $ref = (string) ($transaction->provider_ref ?? $transaction->id);
-        $result = $this->getPpobService()->checkStatus($transaction->product, $ref);
+        $result = $this->getPpobService()->checkStatus($transaction->product, $ref, $transaction->supplier);
 
         $providerStatus = $result['status'] ?? 'pending';
         $oldStatus = $transaction->status;
 
-        if ($providerStatus === 'success' && $transaction->status !== Transaction::STATUS_SUCCESS) {
-            $transaction->update([
-                'status' => Transaction::STATUS_SUCCESS,
-                'provider_ref' => $result['provider_ref'] ?? $transaction->provider_ref,
-                'provider_response' => $result['raw'] ?? $result,
-            ]);
-        } elseif ($providerStatus === 'failed' && ! in_array($transaction->status, [Transaction::STATUS_FAILED, Transaction::STATUS_REFUNDED], true)) {
-            $transaction->update([
-                'status' => Transaction::STATUS_FAILED,
-                'failure_reason' => $result['message'] ?? 'Provider reported transaction failed',
-                'provider_response' => $result['raw'] ?? $result,
-            ]);
+        if ($oldStatus === Transaction::STATUS_PROCESSING) {
+            $transactions = app(TransactionService::class);
+
+            if ($providerStatus === 'success') {
+                $transaction = $transactions->markSuccess($transaction, $result['provider_ref'] ?? $ref, $result['raw'] ?? $result);
+            } elseif ($providerStatus === 'failed') {
+                $transaction = $transactions->failAndRefund(
+                    $transaction,
+                    $result['message'] ?? 'Provider reported transaction failed',
+                    $result['raw'] ?? $result
+                );
+            }
         }
 
         $this->auditLogService->log(
@@ -337,10 +338,9 @@ class AdminTransactionManagementService
                 ]);
             }
 
-            // Only failed or stuck processing transactions can be refunded
-            if (! in_array($locked->status, [Transaction::STATUS_FAILED, Transaction::STATUS_PROCESSING, Transaction::STATUS_PENDING], true)) {
+            if (! in_array($locked->status, [Transaction::STATUS_FAILED, Transaction::STATUS_PENDING], true)) {
                 throw ValidationException::withMessages([
-                    'refund' => 'Hanya transaksi yang gagal atau processing yang dapat direfund.',
+                    'refund' => 'Refund manual tersedia untuk transaksi gagal atau yang belum dikirim. Jika masih diproses, cek status ke supplier terlebih dahulu.',
                 ]);
             }
 
@@ -389,6 +389,12 @@ class AdminTransactionManagementService
 
             if ($locked->status === $newStatus) {
                 return;
+            }
+
+            if ($locked->status !== Transaction::STATUS_PENDING || $newStatus === Transaction::STATUS_REFUNDED) {
+                throw ValidationException::withMessages([
+                    'status' => 'Perubahan status manual hanya tersedia sebelum pesanan dikirim. Gunakan Cek Status ke Supplier untuk transaksi yang sedang diproses.',
+                ]);
             }
 
             $oldStatus = $locked->status;

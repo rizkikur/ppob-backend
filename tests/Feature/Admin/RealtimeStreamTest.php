@@ -22,8 +22,11 @@ class RealtimeStreamTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private User $user;
+
     private Product $product;
+
     private Provider $provider;
 
     protected function setUp(): void
@@ -93,9 +96,7 @@ class RealtimeStreamTest extends TestCase
         $this->assertStringContainsString('text/event-stream', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('no-cache', $response->headers->get('Cache-Control'));
 
-        ob_start();
-        $response->sendContent();
-        $content = ob_get_clean();
+        $content = $response->streamedContent();
 
         $this->assertStringContainsString('event: initial', $content);
         $this->assertStringContainsString('metrics', $content);
@@ -115,9 +116,7 @@ class RealtimeStreamTest extends TestCase
         $response->assertStatus(200);
         $this->assertStringContainsString('text/event-stream', $response->headers->get('Content-Type'));
 
-        ob_start();
-        $response->sendContent();
-        $content = ob_get_clean();
+        $content = $response->streamedContent();
 
         $this->assertStringContainsString('event: connected', $content);
         $this->assertStringContainsString('status":"connected"', $content);

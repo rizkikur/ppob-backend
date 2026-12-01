@@ -8,6 +8,7 @@ use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Security\Models\PinVerificationToken;
+use App\Domain\Transaction\Models\IdempotencyKey;
 use App\Domain\Wallet\Models\Wallet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -131,13 +132,20 @@ class TransactionIdempotencyTest extends TestCase
 
         $originalTxId = $response1->json('data.id');
 
+        $this->getJson('/api/v1/transactions/recovery', [
+            'Idempotency-Key' => $idempotencyKey,
+        ])->assertOk()->assertJsonPath('data.id', $originalTxId);
+        $this->getJson('/api/v1/transactions/recovery', [
+            'Idempotency-Key' => 'missing-payment-key',
+        ])->assertNotFound();
+
         // Request 2: Kirim ulang dengan Idempotency-Key yang sama (walaupun header sama)
         $response2 = $this->withHeaders([
             'Idempotency-Key' => $idempotencyKey,
             'X-Pin-Token' => $pinToken1,
-        ])->postJson('/transactions', [
-            'sku_code' => $this->product->sku_code,
+        ])->postJson('/api/v1/transactions', [
             'customer_number' => '081234567890',
+            'sku_code' => $this->product->sku_code,
         ]);
 
         // Harus ditolak dengan HTTP 409 IDEMPOTENCY_CONFLICT
@@ -150,9 +158,65 @@ class TransactionIdempotencyTest extends TestCase
         // Response data berisi response asli dari request pertama
         $this->assertEquals($originalTxId, $response2->json('data.data.id'));
 
+        $this->postJson('/api/v1/transactions', [
+            'sku_code' => $this->product->sku_code,
+            'customer_number' => '081234567891',
+        ])->assertConflict()
+            ->assertJsonPath('error_code', 'IDEMPOTENCY_PAYLOAD_MISMATCH')
+            ->assertJsonMissingPath('data');
+
+        $this->postJson('/api/v1/wallet/topup', [
+            'sku_code' => $this->product->sku_code,
+            'customer_number' => '081234567890',
+        ])->assertConflict()
+            ->assertJsonPath('error_code', 'IDEMPOTENCY_PAYLOAD_MISMATCH')
+            ->assertJsonMissingPath('data');
+
+        IdempotencyKey::query()->where('key_value', $idempotencyKey)->update(['request_hash' => null]);
+
+        $this->postJson('/api/v1/transactions', [
+            'sku_code' => $this->product->sku_code,
+            'customer_number' => '081234567890',
+        ])->assertConflict()
+            ->assertJsonPath('error_code', 'IDEMPOTENCY_CONFLICT')
+            ->assertJsonMissingPath('data');
+
         // Saldo dompet hanya didebit SEKALI
         $wallet = Wallet::where('user_id', $this->user->id)->first();
         $this->assertEquals(10000000 - 1050000, $wallet->balance_cents->toCents());
+        IdempotencyKey::query()->where('key_value', $idempotencyKey)->delete();
+        $this->getJson('/api/v1/transactions/recovery', [
+            'Idempotency-Key' => $idempotencyKey,
+        ])->assertOk()->assertJsonPath('data.id', $originalTxId);
+
+        $this->postJson('/api/v1/transactions', [
+            'sku_code' => $this->product->sku_code,
+            'customer_number' => '081234567890',
+        ], [
+            'Idempotency-Key' => $idempotencyKey,
+            'X-Pin-Token' => $this->createPinToken($this->user),
+        ])->assertConflict()->assertJsonPath('data.data.id', $originalTxId);
+        $this->assertEquals(10000000 - 1050000, $wallet->fresh()->balance_cents->toCents());
+
+        $this->assertDatabaseCount('transactions', 1);
+    }
+
+    public function test_rejected_order_can_be_corrected_with_the_same_key(): void
+    {
+        Sanctum::actingAs($this->user);
+        $key = 'RETRY-AFTER-VALIDATION';
+        $headers = [
+            'Idempotency-Key' => $key,
+            'X-Pin-Token' => $this->createPinToken($this->user),
+        ];
+        $payload = ['customer_number' => '081234567890'];
+
+        $this->postJson('/transactions', $payload, $headers)->assertUnprocessable();
+        $this->assertDatabaseMissing('idempotency_keys', ['key_value' => $key]);
+        $this->assertDatabaseCount('transactions', 0);
+
+        $this->postJson('/transactions', $payload + ['sku_code' => $this->product->sku_code], $headers)
+            ->assertCreated();
         $this->assertDatabaseCount('transactions', 1);
     }
 
@@ -187,6 +251,9 @@ class TransactionIdempotencyTest extends TestCase
         ]);
 
         Sanctum::actingAs($userB);
+        $this->getJson('/api/v1/transactions/recovery', [
+            'Idempotency-Key' => $idempotencyKey,
+        ])->assertNotFound();
         $pinToken2 = $this->createPinToken($userB);
 
         $response2 = $this->withHeaders([

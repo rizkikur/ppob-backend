@@ -54,6 +54,11 @@ erDiagram
 * **`wallet_mutations`:** `wallet_id`, `user_id`, `type` (`credit` / `debit`), `amount_cents`, `balance_before_cents`, `balance_after_cents`, `category` (`transaction`, `topup`, `refund`, `adjustment`), `reference_id`, `created_at`.
   > *Catatan Keamanan:* Mutasi saldo bersifat mutlak *immutable*. Tidak boleh ada operasi `UPDATE` atau `DELETE` pada tabel ini.
 
+### D. Tabel `favorites`
+- Menyimpan nomor tujuan PPOB berdasarkan pemilik (`user_id`), layanan (`service`), dan provider opsional.
+- Kolom utama: `user_id` (FK ke users, cascade delete), `service`, `label` nullable, `customer_number`, `provider_code` (string kosong jika tidak ditentukan), timestamps.
+- Unique constraint `user_id + service + provider_code + customer_number` mencegah entri favorit ganda; index `user_id + service + created_at` mendukung daftar per layanan.
+- API selalu membatasi baca/perubahan ke user yang terautentikasi.
 ### C. Tabel Telemetri & Traffic Monitoring
 * **`api_traffic_logs`:**
   - `request_id`, `client_type`, `client_id`, `client_name`, `ip_address`, `user_agent`, `method`, `endpoint`, `route_name`, `http_status`, `response_time_ms`, `request_headers` (json), `request_body` (json), `response_headers` (json), `response_body` (json), `error_message`, `created_at`.

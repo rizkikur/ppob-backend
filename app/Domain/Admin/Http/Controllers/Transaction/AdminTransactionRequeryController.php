@@ -26,16 +26,21 @@ class AdminTransactionRequeryController extends Controller
         try {
             $result = $this->transactionService->requeryProvider($transaction, $admin);
 
-            $statusText = strtoupper($result['status'] ?? 'UNKNOWN');
-            $refText = $result['provider_ref'] ?? '-';
+            $message = match ($result['status'] ?? null) {
+                'success' => 'Supplier mengonfirmasi transaksi berhasil.',
+                'failed' => 'Supplier mengonfirmasi transaksi gagal.',
+                default => 'Supplier belum mengonfirmasi status akhir transaksi.',
+            };
 
             return redirect()
                 ->route('admin.transactions.show', $transaction)
-                ->with('success', "Requery ke provider sukses. Status Upstream: {$statusText} (Ref: {$refText}).");
+                ->with('success', $message);
         } catch (\Throwable $e) {
+            report($e);
+
             return redirect()
                 ->route('admin.transactions.show', $transaction)
-                ->with('error', "Gagal melakukan requery ke provider: {$e->getMessage()}");
+                ->with('error', 'Status transaksi belum bisa dicek ke supplier. Coba lagi nanti.');
         }
     }
 }

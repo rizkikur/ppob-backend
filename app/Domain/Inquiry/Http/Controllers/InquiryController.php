@@ -28,12 +28,7 @@ class InquiryController extends ApiController
             throw BusinessException::productNotFound($data['sku_code']);
         }
 
-        $user = $request->user() 
-            ?? auth('sanctum')->user() 
-            ?? \App\Domain\Auth\Models\User::where('phone', '081234567890')->first() 
-            ?? \App\Domain\Auth\Models\User::first();
-
-        $inquiry = $this->service->inquiry($user, $product, $data['customer_number']);
+        $inquiry = $this->service->inquiry($request->user(), $product, $data['customer_number']);
 
         $inquiry->setRelation('product', $product);
 

@@ -8,7 +8,17 @@
     "variable": [
         {
             "key": "baseUrl",
+            "value": "http://localhost:8000/api/v1",
+            "type": "string"
+        },
+        {
+            "key": "callbackBaseUrl",
             "value": "http://localhost:8000",
+            "type": "string"
+        },
+        {
+            "key": "mlink_req_id",
+            "value": "",
             "type": "string"
         },
         {
@@ -1188,16 +1198,16 @@
                             "pm.request.headers.upsert({ key: \"X-Timestamp\", value: timestamp });",
                             "",
                             "var method = pm.request.method.toUpperCase();",
-                            "var path = \"/\" + pm.request.url.getPath().replace(/^\\//, \"\");",
-                            "var rawBody = pm.request.body && pm.request.body.raw ? pm.request.body.raw : \"\";",
+                            "var url = pm.variables.replaceIn(pm.request.url.toString());",
+                            "var path = url.replace(/^https?:\\/\\/[^/]+/i, \"\").split(/[?#]/)[0];",
+                            "var rawBody = pm.request.body && pm.request.body.raw ? pm.variables.replaceIn(pm.request.body.raw) : \"\";",
+                            "if (pm.request.body && pm.request.body.mode === \"raw\") pm.request.body.update(rawBody);",
                             "var bodyHash = CryptoJS.SHA256(rawBody).toString(CryptoJS.enc.Hex);",
                             "",
                             "var stringToSign = method + \"\\n\" + path + \"\\n\" + timestamp + \"\\n\" + bodyHash;",
                             "var signature = CryptoJS.HmacSHA256(stringToSign, secret).toString(CryptoJS.enc.Hex);",
                             "",
-                            "pm.request.headers.upsert({ key: \"X-Signature\", value: signature });",
-                            "console.log(\"Calculated StringToSign: [\\n\" + stringToSign + \"\\n]\");",
-                            "console.log(\"Calculated X-Signature: \" + signature);"
+                            "pm.request.headers.upsert({ key: \"X-Signature\", value: signature });"
                         ]
                     }
                 }
@@ -1345,7 +1355,28 @@
                     }
                 },
                 {
-                    "name": "2. Simulasi Callback Payment Gateway Topup",
+                    "name": "2. Simulasi Callback M-Link",
+                    "request": {
+                        "auth": { "type": "noauth" },
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/json" },
+                            { "key": "Accept", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"header\": {\n        \"req_id\": \"{{mlink_req_id}}\"\n    }\n}"
+                        },
+                        "url": {
+                            "raw": "{{callbackBaseUrl}}/api/callback/mlink",
+                            "host": ["{{callbackBaseUrl}}"],
+                            "path": ["api", "callback", "mlink"]
+                        },
+                        "description": "Isi mlink_req_id dengan request ID order uji. FillBill melakukan CekStatus bila menemukan transaksi M-Link yang masih diproses."
+                    }
+                },
+                {
+                    "name": "3. Simulasi Callback Payment Gateway Topup",
                     "request": {
                         "method": "POST",
                         "header": [

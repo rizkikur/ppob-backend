@@ -1212,7 +1212,7 @@ This table provides a comprehensive evaluation of backend features against what 
 | **Transaction History** | **YES** | **YES** | None. Monthly partitioned, paginated. | **IMPLEMENTED** | High |
 | **Transaction Detail & SN** | **YES** | **YES** | None. Serial number & failure reason returned. | **IMPLEMENTED** | High |
 | **In-App Notification Inbox** | **NO** | **NO** | No `notifications` table or list endpoint. | **NOT IMPLEMENTED** | Low |
-| **Favorite / Saved Numbers** | **NO** | **NO** | No beneficiary/favorite numbers storage. | **NOT IMPLEMENTED** | Medium |
+| **Favorite / Saved Numbers** | **YES** | **NO** | Authenticated CRUD at `/api/v1/favorites`; migration applied to the local database. | **BE IMPLEMENTED** | Medium |
 | **In-App KYC Verification** | **NO** | **NO** | No KTP / selfie document upload endpoint. | **NOT IMPLEMENTED** | Medium |
 | **Biometric Auth Challenge** | **NO** | **NO** | Backend lacks FIDO/WebAuthn public key challenge. | **NOT IMPLEMENTED** | Low (Handle locally in Flutter) |
 

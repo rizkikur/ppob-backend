@@ -7,7 +7,9 @@ use App\Domain\Admin\Services\AdminDashboardService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminDashboardController extends Controller
 {
@@ -57,11 +59,11 @@ class AdminDashboardController extends Controller
     /**
      * Server-Sent Events (SSE) stream for real-time dashboard updates without polling.
      */
-    public function stream(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
+    public function stream(Request $request): StreamedResponse
     {
         /** @var Admin $admin */
         $admin = $request->user('admin');
-        
+
         // Di Windows dengan PHP CLI dev server (single-process), stream tidak boleh menahan loop 25 detik
         // agar tidak memblokir request navigasi menu lain & mobile API.
         $isCliServerWindows = (php_sapi_name() === 'cli-server' && PHP_OS_FAMILY === 'Windows');
@@ -76,8 +78,8 @@ class AdminDashboardController extends Controller
             session_write_close();
         }
 
-        $response = new \Symfony\Component\HttpFoundation\StreamedResponse(function () use ($role, $maxDuration, $isCliServerWindows) {
-            if (ob_get_level() > 0) {
+        $response = new StreamedResponse(function () use ($role, $maxDuration, $isCliServerWindows) {
+            if (PHP_SAPI !== 'cli' && ob_get_level() > 0) {
                 ob_end_clean();
             }
 
@@ -86,7 +88,7 @@ class AdminDashboardController extends Controller
                 echo "retry: 3000\n\n";
             }
 
-            $lastSeq = (int) \Illuminate\Support\Facades\Cache::get('sse:event:seq', 0);
+            $lastSeq = (int) Cache::get('sse:event:seq', 0);
             $startTime = time();
             $lastPing = time();
 
@@ -95,11 +97,11 @@ class AdminDashboardController extends Controller
             $initialProviders = $this->dashboardService->getProviderHealthSummary();
 
             echo "event: initial\n";
-            echo "data: " . json_encode([
+            echo 'data: '.json_encode([
                 'timestamp' => now()->toIso8601String(),
                 'metrics' => $initialMetrics,
                 'providers' => $initialProviders,
-            ]) . "\n\n";
+            ])."\n\n";
 
             if (function_exists('flush')) {
                 flush();
@@ -110,10 +112,10 @@ class AdminDashboardController extends Controller
                     break;
                 }
 
-                $currentSeq = (int) \Illuminate\Support\Facades\Cache::get('sse:event:seq', 0);
+                $currentSeq = (int) Cache::get('sse:event:seq', 0);
                 if ($currentSeq > $lastSeq) {
                     $lastSeq = $currentSeq;
-                    $latestEvent = \Illuminate\Support\Facades\Cache::get('sse:event:latest');
+                    $latestEvent = Cache::get('sse:event:latest');
 
                     // Bersihkan cache dashboard agar angka ringkasan ter-update
                     $this->dashboardService->clearDashboardCache();
@@ -121,12 +123,12 @@ class AdminDashboardController extends Controller
                     $freshProviders = $this->dashboardService->getProviderHealthSummary();
 
                     echo "event: update\n";
-                    echo "data: " . json_encode([
+                    echo 'data: '.json_encode([
                         'timestamp' => now()->toIso8601String(),
                         'metrics' => $freshMetrics,
                         'providers' => $freshProviders,
                         'trigger_event' => $latestEvent,
-                    ]) . "\n\n";
+                    ])."\n\n";
 
                     if (function_exists('flush')) {
                         flush();
@@ -136,7 +138,7 @@ class AdminDashboardController extends Controller
                 // Heartbeat ping setiap 10 detik agar koneksi tetap hidup
                 if (time() - $lastPing >= 10) {
                     echo "event: ping\n";
-                    echo "data: {\"time\":" . time() . "}\n\n";
+                    echo 'data: {"time":'.time()."}\n\n";
                     if (function_exists('flush')) {
                         flush();
                     }

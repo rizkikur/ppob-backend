@@ -121,6 +121,7 @@ class MLinkScenarioAutomationTest extends TestCase
             ],
         ];
 
+        MLinkGatewayDriver::setMockCheckStatus(['status' => 'success', 'raw' => ['serial_number' => 'SN-TS5L3-998877']]);
         $respHook = $this->postJson('/api/callback/mlink', $payloadSuccess);
         $respHook->assertStatus(200);
         $this->assertSame(Transaction::STATUS_SUCCESS, $tx5k->fresh()->status);
@@ -151,7 +152,12 @@ class MLinkScenarioAutomationTest extends TestCase
             ],
         ];
 
-        $respHookFail = $this->postJson('/api/callback/mlink', $payloadFail);
+        MLinkGatewayDriver::setMockCheckStatus(['status' => 'failed', 'rc' => '007', 'message' => 'Gagal - Nomor salah']);
+        try {
+            $respHookFail = $this->postJson('/api/callback/mlink', $payloadFail);
+        } finally {
+            MLinkGatewayDriver::setMockCheckStatus(null);
+        }
         $respHookFail->assertStatus(200);
         $this->assertSame(Transaction::STATUS_FAILED, $tx5kFail->fresh()->status);
     }

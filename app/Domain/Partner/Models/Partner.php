@@ -10,6 +10,7 @@ use App\Domain\Wallet\Models\Wallet;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 /**
  * Model Partner — mitra bisnis dengan akses Open API (B2B / H2H).
@@ -105,12 +106,11 @@ class Partner extends Model
     /**
      * Hitung harga jual khusus partner untuk suatu produk (ADR-006).
      */
-    public function getPriceForProduct(Product $product): Money
+    public function getPriceForProduct(Product $product, ?Collection $loadedPrices = null): Money
     {
-        $customPrice = $this->productPrices()
-            ->where('product_id', $product->id)
-            ->where('is_active', true)
-            ->first();
+        $customPrice = $loadedPrices === null
+            ? $this->productPrices()->where('product_id', $product->id)->where('is_active', true)->first()
+            : $loadedPrices->get($product->id);
 
         if ($customPrice && $customPrice->sell_price_cents) {
             return $customPrice->sell_price_cents;
