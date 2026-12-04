@@ -109,15 +109,15 @@ $safeReqId = ReferenceGenerator::ensureValid($longUuid); // Otomatis dipotong ja
 
 ## 5. Lokasi Log & Pemantauan Request
 
-Setiap HTTP Request dan HTTP Response ke M-Link Gateway dicatat lengkap pada file log:
+Metadata HTTP request dan respons M-Link dicatat pada channel log aplikasi:
 📁 **`storage/logs/laravel.log`**
 
 Informasi yang dicatat meliputi:
 - **Action**: `Balance`, `ProductInquiry`, `TopupRequest`, `PLNPrepaidQuery`, `PLNPrepaidTopup`, `eWalletQuery`, `eWalletPayment`, `CekStatus`
 - **URL Endpoint**: `https://api.m-link.id:7771/json`
 - **Client ID & Req ID**: `rizki_dev` dan ID referensi unik
-- **HMAC Signature**: Validasi header keamanan
-- **Status HTTP & Response Body**: Lengkap dengan Serial Number dan sisa saldo
+- **Status HTTP**: Metadata respons untuk pemeriksaan koneksi
+- **Payload outbound dan callback**: Tersimpan pada `supplier_api_logs` setelah sanitasi oleh `ApiTrafficSanitizer`. Gunakan referensi request atau transaksi untuk penelusuran.
 
 Contoh pencarian log di terminal:
 ```powershell

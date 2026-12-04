@@ -27,9 +27,17 @@ class SandboxDriver implements PpobProviderInterface
         return ! config('ppob.sandbox.enabled');
     }
 
+    /** @return array<string, string> */
+    public static function destinationsFor(string $sku): array
+    {
+        $fixture = config('ppob.sandbox.products')[$sku] ?? null;
+
+        return $fixture ? (config('ppob.sandbox.destinations')[$fixture['operator']] ?? []) : [];
+    }
+
     public function inquiry(string $customerNumber, string $productCode): array
     {
-        if ($this->outcome($customerNumber, $productCode) === 'failed') {
+        if ($this->outcome($customerNumber, $productCode) === null) {
             throw new BusinessException('SANDBOX_DESTINATION_INVALID', 'Nomor uji tidak ditemukan.');
         }
 
@@ -43,7 +51,13 @@ class SandboxDriver implements PpobProviderInterface
 
     public function pay(string $customerNumber, string $productCode, Money $amount, string $transactionRef): array
     {
-        return $this->result($this->outcome($customerNumber, $productCode), $transactionRef, $productCode);
+        $status = match ($this->outcome($customerNumber, $productCode)) {
+            'success' => 'success',
+            'pending', 'callback_success', 'callback_failed' => 'pending',
+            default => 'failed',
+        };
+
+        return $this->result($status, $transactionRef, $productCode);
     }
 
     public function checkStatus(string $providerRef): array
@@ -60,7 +74,31 @@ class SandboxDriver implements PpobProviderInterface
         $sku = $transaction->product->sku_code;
         $outcome = $this->outcome($transaction->customer_number, $sku);
 
-        return $this->result($outcome === 'pending' ? 'success' : $outcome, $providerRef, $sku);
+        return $this->result(match ($outcome) {
+            'success' => 'success',
+            'failed' => 'failed',
+            default => 'pending',
+        }, $providerRef, $sku);
+    }
+
+    public function simulatesCallback(Transaction $transaction): bool
+    {
+        return in_array($this->outcome($transaction->customer_number, $transaction->product->sku_code), ['callback_success', 'callback_failed'], true);
+    }
+
+    public function callbackResult(Transaction $transaction): array
+    {
+        $sku = $transaction->product->sku_code;
+        $status = match ($this->outcome($transaction->customer_number, $sku)) {
+            'callback_success' => 'success',
+            'callback_failed' => 'failed',
+            default => 'pending',
+        };
+
+        $result = $this->result($status, (string) $transaction->provider_ref, $sku);
+        $result['raw']['simulation_event'] = 'callback';
+
+        return $result;
     }
 
     public function verifyWebhookSignature(string $rawBody, string $signature): bool
@@ -68,13 +106,12 @@ class SandboxDriver implements PpobProviderInterface
         return false;
     }
 
-    private function outcome(string $customerNumber, string $productCode): string
+    private function outcome(string $customerNumber, string $productCode): ?string
     {
         $this->ensureEnabled();
-        $fixture = config('ppob.sandbox.products')[$productCode] ?? null;
-        $numbers = $fixture ? config('ppob.sandbox.destinations')[$fixture['operator']] : [];
+        $outcome = array_search($customerNumber, self::destinationsFor($productCode), true);
 
-        return array_search($customerNumber, $numbers, true) ?: 'failed';
+        return $outcome === false ? null : $outcome;
     }
 
     private function ensureEnabled(): void

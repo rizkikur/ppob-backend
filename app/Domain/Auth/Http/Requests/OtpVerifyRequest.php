@@ -3,7 +3,6 @@
 namespace App\Domain\Auth\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class OtpVerifyRequest extends FormRequest
 {
@@ -15,10 +14,9 @@ class OtpVerifyRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'phone' => ['required', 'string', 'regex:/^\+62[0-9]{9,13}$/'],
-            'code' => ['required', 'string', 'digits:6'],
-            'type' => ['required', 'string', Rule::in(['register', 'login'])],
-            'device_name' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'phone' => ['required', 'string'],
+            'code' => ['required', 'string', 'size:6'],
+            'type' => ['sometimes', 'string', 'in:register,login'],
         ];
     }
 }

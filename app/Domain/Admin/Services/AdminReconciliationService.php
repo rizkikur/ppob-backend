@@ -4,7 +4,9 @@ namespace App\Domain\Admin\Services;
 
 use App\Domain\Product\Models\Provider;
 use App\Domain\Transaction\Models\Transaction;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class AdminReconciliationService
 {
@@ -62,5 +64,52 @@ class AdminReconciliationService
         }
 
         return $results;
+    }
+
+    /**
+     * Build filtered query for supplier settlement discrepancies (reused by UI & async export).
+     *
+     * @param  array{provider_id?: int|string, report_date?: string, resolution?: string, search?: string}  $filters
+     */
+    public function buildDiscrepanciesQuery(array $filters = [], ?string $resolvedReportDate = null): Builder
+    {
+        $reportDate = $resolvedReportDate ?? ($filters['report_date'] ?? DB::table('reconciliation_reports')
+            ->when(isset($filters['provider_id']), fn ($query) => $query->where('provider_id', $filters['provider_id']))
+            ->max('report_date'));
+
+        return DB::table('reconciliation_discrepancies as discrepancies')
+            ->join('reconciliation_reports as reports', 'reports.id', '=', 'discrepancies.reconciliation_report_id')
+            ->join('providers', 'providers.id', '=', 'reports.provider_id')
+            ->leftJoin('transactions', 'transactions.id', '=', 'discrepancies.transaction_id')
+            ->when($reportDate, fn ($query) => $query->whereDate('reports.report_date', $reportDate))
+            ->when(isset($filters['provider_id']), fn ($query) => $query->where('reports.provider_id', $filters['provider_id']))
+            ->when(isset($filters['resolution']), fn ($query) => $query->where('discrepancies.resolution', $filters['resolution']))
+            ->when(filled($filters['search'] ?? null), function ($query) use ($filters) {
+                $term = '%'.$filters['search'].'%';
+                $query->where(function ($query) use ($term) {
+                    $query->where('providers.name', 'like', $term)
+                        ->orWhere('providers.code', 'like', $term)
+                        ->orWhere('discrepancies.supplier_ref', 'like', $term)
+                        ->orWhere('transactions.reference_no', 'like', $term);
+                });
+            })
+            ->select([
+                'discrepancies.id',
+                'discrepancies.transaction_id',
+                'discrepancies.supplier_ref',
+                'discrepancies.discrepancy_type',
+                'discrepancies.local_amount_cents',
+                'discrepancies.supplier_amount_cents',
+                'discrepancies.local_status',
+                'discrepancies.supplier_status',
+                'discrepancies.resolution',
+                'discrepancies.resolution_notes',
+                'reports.report_date',
+                'providers.name as provider_name',
+                'providers.code as provider_code',
+                'transactions.reference_no as transaction_reference',
+            ])
+            ->orderBy('discrepancies.resolution')
+            ->orderByDesc('discrepancies.id');
     }
 }

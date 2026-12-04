@@ -6,8 +6,10 @@ use App\Domain\Auth\Models\User;
 use App\Domain\Inquiry\Models\Inquiry;
 use App\Domain\Partner\Models\Partner;
 use App\Domain\Partner\Models\WebhookDelivery;
+use App\Domain\Ppob\Models\SupplierApiLog;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\Provider;
+use App\Domain\Promo\Models\Promo;
 use App\Domain\Shared\Casts\MoneyCast;
 use App\Domain\Shared\Services\ReferenceGenerator;
 use Illuminate\Database\Eloquent\Model;
@@ -40,6 +42,10 @@ class Transaction extends Model
         'original_supplier_id',
         'is_failover',
         'partner_id',
+        'promo_id',
+        'promo_code',
+        'discount_cents',
+        'cashback_cents',
     ];
 
     protected static function booted(): void
@@ -54,6 +60,8 @@ class Transaction extends Model
     protected $casts = [
         'amount_cents' => MoneyCast::class,
         'sell_price_cents' => MoneyCast::class,
+        'discount_cents' => MoneyCast::class,
+        'cashback_cents' => MoneyCast::class,
         'provider_response' => 'array',
         'is_failover' => 'boolean',
     ];
@@ -88,6 +96,11 @@ class Transaction extends Model
         return $this->belongsTo(Partner::class);
     }
 
+    public function promo(): BelongsTo
+    {
+        return $this->belongsTo(Promo::class);
+    }
+
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Provider::class, 'supplier_id');
@@ -105,7 +118,7 @@ class Transaction extends Model
 
     public function supplierApiLogs(): HasMany
     {
-        return $this->hasMany(\App\Domain\Ppob\Models\SupplierApiLog::class, 'transaction_id');
+        return $this->hasMany(SupplierApiLog::class, 'transaction_id');
     }
 
     public function isPending(): bool

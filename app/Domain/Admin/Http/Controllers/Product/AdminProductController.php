@@ -2,11 +2,13 @@
 
 namespace App\Domain\Admin\Http\Controllers\Product;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Http\Requests\StoreProductRequest;
 use App\Domain\Admin\Http\Requests\UpdateProductRequest;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Services\AdminProductManagementService;
 use App\Domain\Auth\Models\UserTier;
+use App\Domain\Product\Models\Operator;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
 use App\Domain\Product\Models\Provider;
@@ -19,6 +21,8 @@ use Illuminate\View\View;
 
 class AdminProductController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminProductManagementService $productService
     ) {}
@@ -32,16 +36,16 @@ class AdminProductController extends Controller
         $products = $this->productService->filterProducts($filters);
 
         if ($request->ajax() || $request->header('X-Live-Refresh') === '1') {
-            return view('admin.products.components._product_table', [
+            return view($this->adminView('admin.products.components._product_table'), [
                 'products' => $products,
             ]);
         }
 
         $categories = collect(Cache::remember('admin:dropdown:categories:arr', 300, fn () => ProductCategory::query()->toBase()->select(['id', 'name'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
-        $operators = collect(Cache::remember('admin:dropdown:operators:arr', 300, fn () => \App\Domain\Product\Models\Operator::query()->active()->toBase()->select(['id', 'name'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
+        $operators = collect(Cache::remember('admin:dropdown:operators:arr', 300, fn () => Operator::query()->active()->toBase()->select(['id', 'name'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
         $providers = collect(Cache::remember('admin:dropdown:providers:arr', 300, fn () => Provider::query()->toBase()->select(['id', 'name', 'code', 'driver'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
 
-        return view('admin.products.index', [
+        return view($this->adminView('admin.products.index'), [
             'products' => $products,
             'categories' => $categories,
             'operators' => $operators,
@@ -56,10 +60,10 @@ class AdminProductController extends Controller
     public function create(): View
     {
         $categories = ProductCategory::query()->orderBy('name')->get();
-        $operators = \App\Domain\Product\Models\Operator::query()->active()->orderBy('name')->get();
+        $operators = Operator::query()->active()->orderBy('name')->get();
         $providers = Provider::query()->orderBy('name')->get();
 
-        return view('admin.products.create', [
+        return view($this->adminView('admin.products.create'), [
             'categories' => $categories,
             'operators' => $operators,
             'providers' => $providers,
@@ -77,7 +81,7 @@ class AdminProductController extends Controller
         $product = $this->productService->createProduct($request->validated(), $admin);
 
         return redirect()
-            ->route('admin.products.edit', $product)
+            ->route($this->adminRoute('admin.products.edit'), $product)
             ->with('success', "Produk {$product->sku_code} berhasil ditambahkan. Silakan atur matriks harga tier di bawah.");
     }
 
@@ -95,14 +99,14 @@ class AdminProductController extends Controller
         ]);
 
         $categories = ProductCategory::query()->orderBy('name')->get();
-        $operators = \App\Domain\Product\Models\Operator::query()->active()->orderBy('name')->get();
+        $operators = Operator::query()->active()->orderBy('name')->get();
         $providers = Provider::query()->orderBy('name')->get();
         $tiers = UserTier::query()->orderBy('id')->get();
 
         // Map existing tier prices: [user_tier_id => sell_price_cents]
         $tierPricesMap = $product->tierPrices->pluck('sell_price_cents', 'user_tier_id')->all();
 
-        return view('admin.products.edit', [
+        return view($this->adminView('admin.products.edit'), [
             'product' => $product,
             'categories' => $categories,
             'operators' => $operators,
@@ -123,7 +127,7 @@ class AdminProductController extends Controller
         $this->productService->updateProduct($product, $request->validated(), $admin);
 
         return redirect()
-            ->route('admin.products.edit', $product)
+            ->route($this->adminRoute('admin.products.edit'), $product)
             ->with('success', "Informasi produk {$product->sku_code} berhasil diperbarui.");
     }
 
@@ -139,7 +143,7 @@ class AdminProductController extends Controller
         $this->productService->deleteProduct($product, $admin);
 
         return redirect()
-            ->route('admin.products.index')
+            ->route($this->adminRoute('admin.products.index'))
             ->with('success', "Produk {$sku} berhasil dihapus.");
     }
 

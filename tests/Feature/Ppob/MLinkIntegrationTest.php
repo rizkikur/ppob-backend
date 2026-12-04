@@ -19,6 +19,7 @@ use App\Domain\Transaction\Jobs\CheckTransactionStatusJob;
 use App\Domain\Transaction\Jobs\ProcessTransactionJob;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Services\TransactionService;
+use Database\Seeders\MLinkDevSeeder;
 use Database\Seeders\MLinkProviderSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -33,6 +34,36 @@ class MLinkIntegrationTest extends TestCase
     {
         parent::setUp();
         MLinkGatewayDriver::enableSimulation(true);
+    }
+
+    public function test_dedicated_dev_catalog_is_idempotent_and_has_only_two_routed_products(): void
+    {
+        config([
+            'ppob.sandbox.enabled' => false,
+            'ppob.providers.mlink.api_url' => 'https://api.m-link.id:7771/json',
+            'ppob.providers.mlink.password' => 'local-test-password',
+            'ppob.providers.mlink.secret_key' => 'local-test-secret',
+        ]);
+
+        $this->seed(MLinkDevSeeder::class);
+        $this->seed(MLinkDevSeeder::class);
+
+        $provider = Provider::sole();
+        $this->assertSame('M-Link Dev', $provider->name);
+        $this->assertSame(['TSEL10K', 'TSEL5K'], Product::query()->orderBy('sku_code')->pluck('sku_code')->all());
+        $this->assertSame(['TS10L3', 'TS5L3'], $provider->supplierRoutes()->orderBy('supplier_sku')->pluck('supplier_sku')->all());
+    }
+
+    public function test_dedicated_dev_catalog_rejects_non_dev_endpoint(): void
+    {
+        config([
+            'ppob.sandbox.enabled' => false,
+            'ppob.providers.mlink.api_url' => 'https://gateway.m-link.id/json',
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('requires the dedicated HTTPS development endpoint');
+        $this->seed(MLinkDevSeeder::class);
     }
 
     public function test_mlink_provider_and_all_rc_mappings_seeded_properly(): void

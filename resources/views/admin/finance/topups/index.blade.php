@@ -3,11 +3,22 @@
 @section('title', 'Top-Up Saldo')
 
 @section('content')
-<div class="space-y-6">
-    <header>
-        <h1 class="text-3xl font-semibold tracking-tight text-white">Top-Up Saldo</h1>
-        <p class="mt-1 text-base text-slate-400">Buka tiket untuk memeriksa pembayaran dan melihat mutasi saldo.</p>
+<div class="space-y-6" x-data="v1AsyncExport('{{ route('admin.exports.async', 'topups') }}')">
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-semibold tracking-tight text-white">Top-Up Saldo</h1>
+            <p class="mt-1 text-base text-slate-400">Buka tiket untuk memeriksa pembayaran dan melihat mutasi saldo.</p>
+        </div>
+        <button type="button"
+                @click="startAsyncExport()"
+                :disabled="isExporting"
+                class="px-4 py-2 bg-emerald-600/10 hover:bg-emerald-600/20 disabled:opacity-60 text-emerald-400 border border-emerald-500/30 font-semibold text-xs rounded-xl transition-all flex items-center gap-2 self-start sm:self-auto">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span x-text="isExporting ? 'Memproses...' : 'Ekspor CSV'">Ekspor CSV</span>
+        </button>
     </header>
+
+    @include('admin.components._async_export_banner')
 
     <dl class="grid gap-3 sm:grid-cols-3">
         @foreach([
@@ -22,7 +33,7 @@
         @endforeach
     </dl>
 
-    <form method="GET" action="{{ route('admin.finance.topups.index') }}" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
+    <form x-ref="filterForm" method="GET" action="{{ route('admin.finance.topups.index') }}" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
         <div class="min-w-48 flex-1">
             <label for="topup-search" class="mb-1 block text-sm font-medium text-slate-300">Cari tiket</label>
             <input id="topup-search" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="ID tiket, nama, nomor HP, atau referensi"

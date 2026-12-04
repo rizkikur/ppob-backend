@@ -51,3 +51,13 @@ Schedule::command('ppob:traffic:prune --days=30')
     ->name('ppob-traffic-prune')
     ->withoutOverlapping()
     ->runInBackground();
+
+Schedule::command('ppob:partitions:ensure')
+    ->dailyAt('03:15')
+    ->withoutOverlapping();
+
+Schedule::command('exports:cleanup')
+    ->hourly()
+    ->name('admin-exports-cleanup')
+    ->withoutOverlapping()
+    ->runInBackground();

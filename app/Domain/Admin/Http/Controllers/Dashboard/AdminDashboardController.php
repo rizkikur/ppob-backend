@@ -2,6 +2,7 @@
 
 namespace App\Domain\Admin\Http\Controllers\Dashboard;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Services\AdminDashboardService;
 use App\Http\Controllers\Controller;
@@ -13,6 +14,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminDashboardController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminDashboardService $dashboardService
     ) {}
@@ -29,7 +32,7 @@ class AdminDashboardController extends Controller
         $providers = $this->dashboardService->getProviderHealthSummary();
         $chartData = $this->dashboardService->getHourlyTrend24Hours();
 
-        return view('admin.dashboard.index', [
+        return view($this->adminView('admin.dashboard.index'), [
             'admin' => $admin,
             'metrics' => $metrics,
             'providers' => $providers,

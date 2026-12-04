@@ -22,6 +22,7 @@ use App\Domain\Wallet\Models\WalletMutation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SupplierFailoverRoutingTest extends TestCase
@@ -236,6 +237,7 @@ class SupplierFailoverRoutingTest extends TestCase
         $txService = app(TransactionService::class);
         $transaction = $txService->create($user, $this->product, '081234567890');
 
+        $this->assertTrue(Str::isUuid($transaction->idempotency_key));
         $this->assertEquals(Transaction::STATUS_PENDING, $transaction->status);
         $this->assertEquals($this->providerBackup->id, $transaction->supplier_id);
         $this->assertEquals($this->providerTelkomsel->id, $transaction->original_supplier_id);

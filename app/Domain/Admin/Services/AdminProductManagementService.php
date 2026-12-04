@@ -9,6 +9,7 @@ use App\Domain\Product\Models\ProductCategory;
 use App\Domain\Product\Models\ProductTierPrice;
 use App\Domain\Product\Models\Provider;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -19,11 +20,11 @@ class AdminProductManagementService
     ) {}
 
     /**
-     * Filter and paginate products with relations.
+     * Build filtered query for products (reused by UI & async export).
      *
      * @param  array<string, mixed>  $filters
      */
-    public function filterProducts(array $filters): Paginator
+    public function buildProductsQuery(array $filters): Builder
     {
         $query = Product::query()
             ->select([
@@ -40,7 +41,7 @@ class AdminProductManagementService
                 'created_at',
             ])
             ->with([
-                'category' => fn ($q) => $q->select(['id', 'name', 'slug']),
+                'category' => fn ($q) => $q->select(['id', 'name', 'code']),
                 'operator' => fn ($q) => $q->select(['id', 'name', 'code']),
                 'provider' => fn ($q) => $q->select(['id', 'name']),
             ]);
@@ -73,7 +74,17 @@ class AdminProductManagementService
             $query->where('product_type', $filters['product_type']);
         }
 
-        return $query->orderBy('name')->simplePaginate(20)->withQueryString();
+        return $query->orderBy('name');
+    }
+
+    /**
+     * Filter and paginate products with relations.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function filterProducts(array $filters): Paginator
+    {
+        return $this->buildProductsQuery($filters)->simplePaginate(20)->withQueryString();
     }
 
     /**

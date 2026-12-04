@@ -3,10 +3,11 @@
 namespace App\Domain\Partner\Models;
 
 use App\Domain\Auth\Models\User;
-use App\Domain\Auth\Models\UserTier;
+use App\Domain\Partner\Services\PartnerAccountService;
 use App\Domain\Product\Models\Product;
 use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Wallet\Models\Wallet;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -83,24 +84,26 @@ class Partner extends Model
 
     public function getSecretDecrypted(): string
     {
-        try {
-            return decrypt($this->secret);
-        } catch (\Throwable $e) {
-            return $this->secret;
-        }
+        return $this->decryptSecret($this->secret);
     }
 
-    public function getCallbackSecretDecrypted(): ?string
+    public function getCallbackSecretDecrypted(): string
     {
-        if (! $this->callback_secret) {
+        if ($this->callback_secret === null || $this->callback_secret === '') {
             return $this->getSecretDecrypted();
         }
 
-        try {
-            return decrypt($this->callback_secret);
-        } catch (\Throwable $e) {
-            return $this->callback_secret;
+        return $this->decryptSecret($this->callback_secret);
+    }
+
+    private function decryptSecret(string $value): string
+    {
+        $secret = decrypt($value);
+        if (! is_string($secret) || $secret === '') {
+            throw new DecryptException('Kredensial mitra tidak valid.');
         }
+
+        return $secret;
     }
 
     /**
@@ -128,39 +131,7 @@ class Partner extends Model
      */
     public function getOrCreateUser(): User
     {
-        if ($this->user_id && $this->user) {
-            return $this->user;
-        }
-
-        $tier = UserTier::where('name', 'partner')->first()
-            ?? UserTier::firstOrCreate(
-                ['name' => 'partner'],
-                ['label' => 'Mitra / Partner', 'description' => 'Tier mitra B2B']
-            );
-
-        $user = User::firstOrCreate(
-            ['email' => "partner_{$this->id}@partner.internal"],
-            [
-                'user_tier_id' => $tier->id,
-                'name' => "Partner: {$this->name}",
-                'phone' => '0899'.str_pad((string) $this->id, 8, '0', STR_PAD_LEFT),
-                'role' => 'user',
-                'is_active' => true,
-                'is_verified' => true,
-            ]
-        );
-
-        if (! $this->user_id) {
-            $this->updateQuietly(['user_id' => $user->id]);
-        }
-
-        // Pastikan dompet sudah ada
-        Wallet::firstOrCreate(
-            ['user_id' => $user->id],
-            ['balance_cents' => 0]
-        );
-
-        return $user;
+        return app(PartnerAccountService::class)->getOrCreateUser($this);
     }
 
     /**

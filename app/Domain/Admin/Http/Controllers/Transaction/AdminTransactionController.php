@@ -2,12 +2,15 @@
 
 namespace App\Domain\Admin\Http\Controllers\Transaction;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Http\Requests\ManualStatusOverrideRequest;
 use App\Domain\Admin\Http\Requests\TransactionFilterRequest;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Models\AdminAuditLog;
 use App\Domain\Admin\Services\AdminTransactionManagementService;
 use App\Domain\Partner\Models\Partner;
+use App\Domain\Product\Models\Operator;
+use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Services\TransactionEventStreamer;
@@ -21,6 +24,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminTransactionController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminTransactionManagementService $transactionService
     ) {}
@@ -46,28 +51,35 @@ class AdminTransactionController extends Controller
             }
         }
 
-        if ($request->validated('export') === 'csv') {
-            return $this->transactionService->exportTransactionsCsv($filters);
-        }
-
         $transactions = $this->transactionService->filterTransactions($filters);
+        $isV2 = $request->routeIs('admin.v2.*');
+        $txSummary = $isV2 ? $this->transactionService->getFilteredSummary($filters) : null;
 
         // Render partial table only for Live Auto-Refresh or AJAX
         if ($request->ajax() || $request->header('X-Live-Refresh') === '1' || $request->query('live') === '1') {
-            return view('admin.transactions.components._transaction_table', [
+            return view($this->adminView('admin.transactions.components._transaction_table'), [
                 'transactions' => $transactions,
+                'txSummary' => $txSummary,
             ]);
         }
 
         $providers = collect(Cache::remember('admin:dropdown:providers:arr', 300, fn () => Provider::query()->toBase()->select(['id', 'name', 'code', 'driver'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
         $partners = collect(Cache::remember('admin:dropdown:partners:arr', 300, fn () => Partner::query()->toBase()->select(['id', 'name'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
 
-        return view('admin.transactions.index', [
+        $viewData = [
             'transactions' => $transactions,
             'providers' => $providers,
             'partners' => $partners,
             'filters' => $filters,
-        ]);
+        ];
+
+        if ($isV2) {
+            $viewData['txSummary'] = $txSummary;
+            $viewData['operators'] = collect(Cache::remember('admin:dropdown:operators:arr', 300, fn () => Operator::query()->active()->toBase()->select(['id', 'name'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
+            $viewData['productCodes'] = Cache::remember('admin:dropdown:product_codes:arr', 300, fn () => Product::query()->toBase()->select(['sku_code', 'name'])->orderBy('sku_code')->get()->map(fn ($r) => (array) $r)->all());
+        }
+
+        return view($this->adminView('admin.transactions.index'), $viewData);
     }
 
     /**
@@ -162,6 +174,7 @@ class AdminTransactionController extends Controller
             'user.userTier',
             'product.provider',
             'product.category',
+            'product.operator',
             'partner',
             'supplier',
             'originalSupplier',
@@ -189,7 +202,7 @@ class AdminTransactionController extends Controller
 
         $telemetry = app(TransactionTelemetryService::class)->getTelemetry($transaction);
 
-        return view('admin.transactions.show', [
+        return view($this->adminView('admin.transactions.show'), [
             'transaction' => $transaction,
             'walletMutations' => $walletMutations,
             'auditLogs' => $auditLogs,
@@ -214,7 +227,7 @@ class AdminTransactionController extends Controller
         );
 
         return redirect()
-            ->route('admin.transactions.show', $transaction)
+            ->route($this->adminRoute('admin.transactions.show'), $transaction)
             ->with('success', "Status transaksi #{$transaction->id} berhasil diubah ke {$request->validated('status')}.");
     }
 
@@ -230,11 +243,11 @@ class AdminTransactionController extends Controller
             $this->transactionService->retryWebhook($transaction, $admin);
 
             return redirect()
-                ->route('admin.transactions.show', $transaction)
+                ->route($this->adminRoute('admin.transactions.show'), $transaction)
                 ->with('success', "Webhook callback untuk transaksi #{$transaction->id} berhasil di-dispatch ulang ke mitra.");
         } catch (\Throwable $e) {
             return redirect()
-                ->route('admin.transactions.show', $transaction)
+                ->route($this->adminRoute('admin.transactions.show'), $transaction)
                 ->with('error', "Gagal me-retry webhook: {$e->getMessage()}");
         }
     }

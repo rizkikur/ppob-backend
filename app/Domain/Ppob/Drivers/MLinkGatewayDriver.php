@@ -338,6 +338,16 @@ class MLinkGatewayDriver implements PpobProviderInterface
         ];
     }
 
+    public function supportsLiveBalance(Provider $provider): bool
+    {
+        $config = $this->resolveConfig($provider);
+        $host = parse_url($config['api_url'] ?? '', PHP_URL_HOST);
+
+        return ! self::$simulationMode && self::$mockBalanceResult === null
+            && is_string($host) && $host !== ''
+            && ! str_contains($host, 'example.com');
+    }
+
     /**
      * Inquiry tagihan / akun (E-Wallet & PLN).
      */

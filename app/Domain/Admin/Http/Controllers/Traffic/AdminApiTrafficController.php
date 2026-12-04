@@ -2,7 +2,7 @@
 
 namespace App\Domain\Admin\Http\Controllers\Traffic;
 
-use App\Domain\Admin\Models\ApiTrafficLog;
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Services\AdminApiTrafficService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -11,6 +11,8 @@ use Illuminate\View\View;
 
 class AdminApiTrafficController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminApiTrafficService $trafficService
     ) {}
@@ -30,11 +32,16 @@ class AdminApiTrafficController extends Controller
             'to_date' => $request->input('to_date', now()->format('Y-m-d')),
         ];
 
-        $metrics = $this->trafficService->getSummaryMetrics($filters);
-        $hourlyDistribution = $this->trafficService->getHourlyTrafficDistribution();
         $logs = $this->trafficService->getPaginatedLogs($filters, (int) $request->input('per_page', 25));
 
-        return view('admin.traffic.index', compact('metrics', 'hourlyDistribution', 'logs', 'filters'));
+        if ($request->ajax() || $request->header('X-Live-Refresh') === '1') {
+            return view($this->adminView('admin.traffic.components._traffic_table'), compact('logs'));
+        }
+
+        $metrics = $this->trafficService->getSummaryMetrics($filters);
+        $hourlyDistribution = $this->trafficService->getHourlyTrafficDistribution();
+
+        return view($this->adminView('admin.traffic.index'), compact('metrics', 'hourlyDistribution', 'logs', 'filters'));
     }
 
     /**
@@ -44,7 +51,7 @@ class AdminApiTrafficController extends Controller
     {
         $log = $this->trafficService->getLog($id);
 
-        if (!$log) {
+        if (! $log) {
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json(['message' => 'Traffic log not found.'], 404);
             }
@@ -80,4 +87,3 @@ class AdminApiTrafficController extends Controller
         return view('admin.traffic.show', compact('log'));
     }
 }
-

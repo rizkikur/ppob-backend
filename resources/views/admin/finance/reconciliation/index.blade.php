@@ -3,7 +3,7 @@
 @section('title', 'Rekonsiliasi Saldo Deposit Provider Upstream')
 
 @section('content')
-<div class="space-y-6">
+<div class="space-y-6" x-data="v1AsyncExport('{{ route('admin.exports.async', 'reconciliation') }}')">
     {{-- Header --}}
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -15,6 +15,14 @@
         </div>
 
         <div class="flex items-center gap-3">
+            <button type="button"
+                    @click="startAsyncExport()"
+                    :disabled="isExporting"
+                    class="px-4 py-2 bg-emerald-600/10 hover:bg-emerald-600/20 disabled:opacity-60 text-emerald-400 border border-emerald-500/30 font-semibold text-xs rounded-xl transition-all flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span x-text="isExporting ? 'Memproses...' : 'Ekspor Settlement CSV'">Ekspor Settlement CSV</span>
+            </button>
+
             <a href="{{ route('admin.providers.index') }}"
                class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs rounded-xl transition-colors flex items-center gap-1.5">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
@@ -22,6 +30,8 @@
             </a>
         </div>
     </div>
+
+    @include('admin.components._async_export_banner')
 
     {{-- Reconciliation Table --}}
     <div class="bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl overflow-hidden shadow-xl">

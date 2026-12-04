@@ -175,7 +175,7 @@
 
                                     @if(!$sc->is_system)
                                         <form action="{{ route('admin.error_mappings.system_codes.destroy', $sc) }}" method="POST"
-                                              onsubmit="return confirm('Hapus standar kode RC [{{ $sc->rc }} - {{ $sc->slug }}]?')" class="inline">
+                                              data-admin-confirm="Hapus standar kode RC [{{ $sc->rc }} - {{ $sc->slug }}]?" class="inline">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 transition-all" title="Hapus Kode">
@@ -203,7 +203,7 @@
 
             {{-- Filter Provider --}}
             <div>
-                <select name="provider_id" onchange="this.form.submit()"
+                <select name="provider_id" data-admin-submit-on-change
                         class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
                     <option value="">Semua Provider</option>
                     @foreach($providers as $p)
@@ -214,7 +214,7 @@
 
             {{-- Filter Kode Internal --}}
             <div>
-                <select name="internal_code" onchange="this.form.submit()"
+                <select name="internal_code" data-admin-submit-on-change
                         class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
                     <option value="">Semua Kode Internal</option>
                     @foreach($systemCodes as $sc)
@@ -317,7 +317,7 @@
 
                                     {{-- Tombol Hapus --}}
                                     <form action="{{ route('admin.error_mappings.destroy', $m) }}" method="POST"
-                                          onsubmit="return confirm('Hapus pemetaan error code [{{ $m->upstream_code }}] untuk {{ $m->provider?->name }}?')" class="inline">
+                                          data-admin-confirm="Hapus pemetaan error code [{{ $m->upstream_code }}] untuk {{ $m->provider?->name }}?" class="inline">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 transition-all" title="Hapus Mapping">

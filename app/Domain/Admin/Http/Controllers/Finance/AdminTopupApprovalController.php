@@ -2,6 +2,7 @@
 
 namespace App\Domain\Admin\Http\Controllers\Finance;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Http\Requests\ApproveTopupRequest;
 use App\Domain\Admin\Http\Requests\RejectTopupRequest;
 use App\Domain\Admin\Models\Admin;
@@ -17,6 +18,8 @@ use Illuminate\View\View;
 
 class AdminTopupApprovalController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminFinanceService $financeService
     ) {}
@@ -29,12 +32,21 @@ class AdminTopupApprovalController extends Controller
         $filters = [
             'status' => $request->input('status', TopupRequest::STATUS_PENDING),
             'search' => $request->input('search'),
+            'start_date' => $request->input('start_date'),
+            'end_date' => $request->input('end_date'),
         ];
 
         $topups = $this->financeService->getTopupRequests($filters, 15);
+
+        if ($request->ajax() || $request->header('X-Live-Refresh') === '1') {
+            return view($this->adminView('admin.finance.topups.components._topup_table'), [
+                'topups' => $topups,
+            ]);
+        }
+
         $metrics = $this->financeService->getTopupSummaryMetrics();
 
-        return view('admin.finance.topups.index', [
+        return view($this->adminView('admin.finance.topups.index'), [
             'topups' => $topups,
             'metrics' => $metrics,
             'filters' => $filters,
@@ -63,7 +75,7 @@ class AdminTopupApprovalController extends Controller
             ->latest('id')
             ->first();
 
-        return view('admin.finance.topups.show', [
+        return view($this->adminView('admin.finance.topups.show'), [
             'topup' => $topup,
             'mutation' => $mutation,
             'decision' => $decision,
@@ -81,11 +93,11 @@ class AdminTopupApprovalController extends Controller
         try {
             $this->financeService->approveTopup($topup, $admin, $request->validated('notes'));
         } catch (BusinessException $exception) {
-            return redirect()->route('admin.finance.topups.show', $topup)->with('error', $exception->getMessage());
+            return redirect()->route($this->adminRoute('admin.finance.topups.show'), $topup)->with('error', $exception->getMessage());
         }
 
         return redirect()
-            ->route('admin.finance.topups.show', $topup)
+            ->route($this->adminRoute('admin.finance.topups.show'), $topup)
             ->with('success', 'Top-up sudah disetujui. Rincian kredit tersedia di mutasi saldo.');
     }
 
@@ -100,11 +112,11 @@ class AdminTopupApprovalController extends Controller
         try {
             $this->financeService->rejectTopup($topup, $admin, $request->validated('reason'));
         } catch (BusinessException $exception) {
-            return redirect()->route('admin.finance.topups.show', $topup)->with('error', $exception->getMessage());
+            return redirect()->route($this->adminRoute('admin.finance.topups.show'), $topup)->with('error', $exception->getMessage());
         }
 
         return redirect()
-            ->route('admin.finance.topups.show', $topup)
+            ->route($this->adminRoute('admin.finance.topups.show'), $topup)
             ->with('success', 'Top-up ditolak. Alasan penolakan disimpan di riwayat persetujuan.');
     }
 }

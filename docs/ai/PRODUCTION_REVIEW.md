@@ -4,7 +4,7 @@
 
 Struktur modular Laravel sudah memberi titik masuk yang jelas untuk API pelanggan, partner, dan admin. Mutasi saldo melalui `WalletService`, transaksi database, job per supplier, audit log, dan jadwal rekonsiliasi menyediakan fondasi operasional. Status kesiapan production masih terbuka sampai jalur transaksi, deployment, dan kapasitas diuji pada konfigurasi yang menyerupai production.
 
-Baseline lokal terbaru memakai PHP 8.3.35, Laravel 13.33.0, dan SQLite in-memory. Perintah `php vendor/bin/phpunit --fail-on-risky` meluluskan 418 tes tanpa kegagalan, error, atau status risky. Perbaikan mencakup validasi OTP lokal, fixture dan route tes API traffic, ekspektasi format rupiah, dan capture stream SSE. Hasil pengujian PostgreSQL terisolasi tercatat di bagian terkait.
+Baseline 2026-12-01 memakai PHP 8.3.35, Laravel 13.33.0, dan SQLite in-memory. Perintah `php vendor/bin/phpunit --fail-on-risky` meluluskan 425 tes (5.123 assertion) tanpa kegagalan, error, atau status risky. Perbaikan mencakup validasi OTP lokal, fixture dan route tes API traffic, ekspektasi format rupiah, dan capture stream SSE. Hasil pengujian PostgreSQL terisolasi tercatat di bagian terkait.
 
 ## Prioritas verifikasi
 
@@ -48,6 +48,10 @@ Dua proses PHP terpisah diuji pada PostgreSQL 16.3 lokal yang baru dimigrasikan.
 - Saat transaksi masih `PROCESSING`, gunakan Cek Status ke Supplier. Refund manual dan perubahan status manual dari status tersebut diblokir. Skenario di atas memakai database terisolasi dan supplier simulasi.
 
 ## Cek rilis di staging
+
+QA lokal memiliki dua profil PostgreSQL terisolasi. `fillbill_mlink_dev` memakai satu supplier M-Link Dev dan dua SKU pulsa, sedangkan `fillbill_qa` memakai satu supplier Development dan delapan SKU simulasi. Jalankan Flutter, mockup klien, dan pengujian beban pada Development. PHPUnit PostgreSQL memakai `fillbill_qa_test`. [Panduan profil QA](../STAGING.md#dua-profil-qa-lokal)
+
+Cek langsung M-Link Dev dari laptop meluluskan `Balance` dan `ProductInquiry`. Upstream mengembalikan 243 produk. Satu pembelian QA langsung lewat driver untuk `TS10L3` menghasilkan `success`, RC `000`, dan nomor seri. Pemeriksaan ini mengonfirmasi koneksi dan respons supplier. Pengujian melalui API FillBill, worker, ledger, dan callback masuk merupakan verifikasi terpisah.
 
 Smoke test lokal memakai route cache aktif, PostgreSQL sementara, queue database, dan respons supplier simulasi. HTTP 201 membuat satu job di `supplier_mlink`. Worker mengubah transaksi PLN dummy menjadi `PROCESSING`. Callback HTTP 200 menjadwalkan pengecekan pada queue `default`. Worker menyelesaikan transaksi menjadi `SUCCESS` dengan token PLN, satu debit, dan nol failed job.
 

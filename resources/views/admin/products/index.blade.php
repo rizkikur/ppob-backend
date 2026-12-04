@@ -91,7 +91,7 @@
         }
     </script>
 
-    <div class="space-y-6" x-data="productTableManager()">
+    <div class="space-y-6" x-data="{ ...productTableManager(), ...v1AsyncExport('{{ route('admin.exports.async', 'products') }}') }">
         {{-- Flash Alerts --}}
         @if(session('success'))
             <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm flex items-center justify-between">
@@ -125,6 +125,14 @@
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
                 {{-- Auto-Sync Pricelist --}}
+                <button type="button"
+                        @click="startAsyncExport()"
+                        :disabled="isExporting"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/10 hover:bg-emerald-600/20 disabled:opacity-60 text-emerald-400 border border-emerald-500/30 text-xs font-semibold transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span x-text="isExporting ? 'Memproses...' : 'Ekspor CSV'">Ekspor CSV</span>
+                </button>
+
                 <button type="button"
                         @click="showSyncModal = true"
                         class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-semibold transition-all">
@@ -170,6 +178,8 @@
                 </a>
             </div>
         </div>
+
+        @include('admin.components._async_export_banner')
 
         {{-- Filter Bar --}}
         <div class="bg-slate-800/80 backdrop-blur-md rounded-2xl border border-slate-700/60 p-4 sm:p-5 shadow-xl">

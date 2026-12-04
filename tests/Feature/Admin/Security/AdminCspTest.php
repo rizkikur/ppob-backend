@@ -11,7 +11,7 @@ class AdminCspTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_csp_header_allows_unsafe_eval_for_alpine_and_jsdelivr(): void
+    public function test_csp_blocks_inline_script_attributes_and_supports_current_alpine_build(): void
     {
         $admin = Admin::create([
             'name' => 'Super Admin',
@@ -27,6 +27,7 @@ class AdminCspTest extends TestCase
         $response->assertHeader('Content-Security-Policy');
 
         $csp = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("script-src-attr 'none';", $csp);
         $this->assertStringContainsString("'unsafe-eval'", $csp);
         $this->assertStringContainsString('https://cdn.jsdelivr.net', $csp);
         $this->assertStringContainsString("connect-src 'self' https://cdn.jsdelivr.net", $csp);

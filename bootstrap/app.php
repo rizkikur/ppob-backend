@@ -87,7 +87,8 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
-            if ($request->is('admin*') && ! $request->expectsJson()) {
+            $prefix = config('admin.prefix', 'office');
+            if (($request->is("{$prefix}*") || $request->is('admin*')) && ! $request->expectsJson()) {
                 return null;
             }
 

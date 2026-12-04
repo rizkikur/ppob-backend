@@ -1314,6 +1314,49 @@ paths:
                         items:
                           $ref: '#/components/schemas/ProductResource'
 
+  /products/sandbox-scenarios:
+    get:
+      tags: [Product]
+      summary: Matriks skenario produk Development
+      description: Nomor dan ID dummy untuk API transaksi biasa. Tersedia hanya saat profil Development aktif.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Katalog Development dan skenario yang bisa dipilih
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          profile: {type: string, const: development}
+                          callback_delay_seconds: {type: integer, example: 10}
+                          products:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                sku_code: {type: string, example: SBX-TSEL-PULSA}
+                                name: {type: string}
+                                requires_inquiry: {type: boolean}
+                                scenarios:
+                                  type: object
+                                  properties:
+                                    success: {type: string, example: '081380312000'}
+                                    failed: {type: string, example: '081380312001'}
+                                    pending: {type: string, example: '081380312004'}
+                                    callback_failed: {type: string, example: '081380312005'}
+                                    callback_success: {type: string, example: '081380312003'}
+        '401':
+          description: Autentikasi diperlukan
+        '404':
+          description: Profil Development tidak aktif
+
   /products/operator-prefix:
     get:
       tags: [Product]

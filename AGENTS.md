@@ -131,3 +131,25 @@ Before relying on a package's API, confirm its installed version:
 </laravel-boost-guidelines>
 
 Untuk memahami FillBill, mulai dari [indeks docs/ai](docs/ai/README.md). Buka referensi yang sesuai dengan alur tugas.
+
+## Admin Web V2 (Stitch MCP UI/UX Guidelines)
+
+Untuk seluruh pekerjaan UI/UX di `resources/views/admin/v2/` dan controller terkait:
+
+1. **Wajib Inspeksi Desain Stitch Terlebih Dahulu**:
+   - Gunakan MCP server `stitch` pada project **PPOB Enterprise Admin Portal** (`projects/3739807066248698622`).
+   - Panggil `get_screen` lalu `download_file` untuk **keduanya**: `screenshot` (simpan sementara lalu tinjau visualnya dengan `read_file`) dan `htmlCode` (baca struktur lengkap: header strip, jumlah & isi KPI card, filter bar, urutan & label kolom tabel, badge status, tombol aksi, serta modal).
+   - Jangan mengarang tata letak atau hanya mengandalkan cuplikan teks singkat. Jika ada elemen/kolom di Stitch yang belum didukung backend/database Laravel, **laporkan perbedaannya ke user terlebih dahulu** sebelum mengubah desain.
+
+2. **Komponen & Standar UI V2**:
+   - Gunakan `<x-admin.v2.layouts.app>`, token warna/tipografi Stitch di `resources/css/app.css`, dan Alpine.js.
+   - **Dilarang** memakai `<select>` native, `<input type="date">` native, atau `confirm()`/`alert()` bawaan browser. Wajib gunakan `<x-admin.v2.select>`, `<x-admin.v2.date-range>`, dan modal konfirmasi Alpine.
+   - **Keamanan `Money` ValueObject**: Selalu tangani `App\Domain\Shared\ValueObjects\Money` dengan `instanceof Money` (`->format()` atau `->toCents()`), jangan pernah membagi objek `Money` langsung dengan `100`.
+   - **Format Datetime**: Gunakan `timezone('Asia/Jakarta')->format('d M Y H:i:s') . ' WIB'`.
+
+3. **Isolasi Route & Redirect V2**:
+   - Gunakan trait `ResolvesAdminView` (`$this->adminView(...)` dan `$this->adminRoute(...)`) agar seluruh navigasi, form submit, dan redirect V2 tetap berada di prefix `admin.v2.*` tanpa merusak route/test V1.
+
+4. **Verifikasi Wajib**:
+   - Jalankan `php artisan view:clear` dan `php artisan test tests/Feature/Admin/AdminV2RoutesTest.php` setelah perubahan view/route V2.
+   - Jalankan `npm run build` jika ada perubahan pada `resources/js/` atau `resources/css/`.

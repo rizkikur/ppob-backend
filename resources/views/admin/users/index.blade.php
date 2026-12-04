@@ -3,7 +3,7 @@
 @section('title', 'Manajemen Pengguna Mobile Apps')
 
 @section('content')
-<div class="space-y-6">
+<div class="space-y-6" x-data="v1AsyncExport('{{ route('admin.exports.async', 'users') }}')">
     {{-- Header --}}
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -13,7 +13,16 @@
             </h1>
             <p class="text-xs text-slate-400 mt-1">Kelola akun pelanggan aplikasi Android/iOS, status verifikasi identitas (KYC), tier harga, dan saldo dompet</p>
         </div>
+        <button type="button"
+                @click="startAsyncExport()"
+                :disabled="isExporting"
+                class="px-4 py-2 bg-emerald-600/10 hover:bg-emerald-600/20 disabled:opacity-60 text-emerald-400 border border-emerald-500/30 font-semibold text-xs rounded-xl transition-all flex items-center gap-2 self-start sm:self-auto">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span x-text="isExporting ? 'Memproses...' : 'Ekspor CSV'">Ekspor CSV</span>
+        </button>
     </div>
+
+    @include('admin.components._async_export_banner')
 
     {{-- Summary KPI Cards --}}
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -76,7 +85,7 @@
 
     {{-- Filter Bar --}}
     <div class="bg-slate-900/60 backdrop-blur-md rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-xl">
-        <form method="GET" action="{{ route('admin.users.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <form x-ref="filterForm" method="GET" action="{{ route('admin.users.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
             {{-- Search Input --}}
             <div class="lg:col-span-2">
                 <label for="search" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Pencarian</label>

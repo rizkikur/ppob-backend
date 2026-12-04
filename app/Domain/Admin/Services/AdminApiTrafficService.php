@@ -4,15 +4,15 @@ namespace App\Domain\Admin\Services;
 
 use App\Domain\Admin\Models\ApiTrafficLog;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 class AdminApiTrafficService
 {
     /**
      * Get summary KPI statistics.
      *
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
     public function getSummaryMetrics(array $filters = []): array
@@ -35,13 +35,13 @@ class AdminApiTrafficService
         }
 
         $statusCounts = (clone $query)
-            ->selectRaw("
+            ->selectRaw('
                 SUM(CASE WHEN http_status >= 200 AND http_status < 300 THEN 1 ELSE 0 END) as success_count,
                 SUM(CASE WHEN http_status >= 400 AND http_status < 500 THEN 1 ELSE 0 END) as client_error_count,
                 SUM(CASE WHEN http_status >= 500 THEN 1 ELSE 0 END) as server_error_count,
                 AVG(response_time_ms) as avg_response_time,
                 COUNT(DISTINCT ip_address) as unique_ips
-            ")
+            ')
             ->first();
 
         $successCount = (int) ($statusCounts->success_count ?? 0);
@@ -82,11 +82,15 @@ class AdminApiTrafficService
     public function getHourlyTrafficDistribution(): array
     {
         $since = Carbon::now()->subHours(24);
+        $query = ApiTrafficLog::query();
+        $hourExpression = $query->getConnection()->getDriverName() === 'pgsql'
+            ? "to_char(created_at, 'YYYY-MM-DD HH24:00')"
+            : "strftime('%Y-%m-%d %H:00', created_at)";
 
-        $records = ApiTrafficLog::query()
+        $records = $query
             ->where('created_at', '>=', $since)
             ->selectRaw("
-                strftime('%Y-%m-%d %H:00', created_at) as hour_bucket,
+                {$hourExpression} as hour_bucket,
                 COUNT(*) as total,
                 SUM(CASE WHEN http_status >= 400 THEN 1 ELSE 0 END) as errors
             ")
@@ -112,17 +116,25 @@ class AdminApiTrafficService
     }
 
     /**
-     * Get paginated logs list.
+     * Build filtered query for API traffic logs (reused by UI & async export).
      *
-     * @param array<string, mixed> $filters
-     * @param int $perPage
-     * @return Paginator
+     * @param  array<string, mixed>  $filters
      */
-    public function getPaginatedLogs(array $filters = [], int $perPage = 25): Paginator
+    public function buildLogsQuery(array $filters = []): Builder
     {
         return ApiTrafficLog::query()
             ->filter($filters)
-            ->orderByDesc('id')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * Get paginated logs list.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function getPaginatedLogs(array $filters = [], int $perPage = 25): Paginator
+    {
+        return $this->buildLogsQuery($filters)
             ->simplePaginate($perPage)
             ->withQueryString();
     }
@@ -135,4 +147,3 @@ class AdminApiTrafficService
         return ApiTrafficLog::find($id);
     }
 }
-

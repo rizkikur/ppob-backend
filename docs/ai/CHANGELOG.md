@@ -4,7 +4,27 @@ Seluruh catatan pembaruan, perbaikan keamanan, dan evolusi arsitektur pada platf
 
 ---
 
+## [Unreleased / Versi Terkini] - 2026-12-02
+
+### Promo & Cashback V2 + Integrasi API Mobile (2026-12-02)
+- **Database & Domain (`App\Domain\Promo`):** Menambahkan tabel `promos`, `promo_usages`, dan kolom promo pada `transactions` (`promo_id`, `promo_code`, `discount_cents`, `cashback_cents`). `PromoService` menerapkan row locking (`lockForUpdate()`) saat reservasi kuota/plafon subsidi.
+- **Alur Transaksi (`TransactionService`):** Promo tipe `discount` langsung memotong `sell_price_cents` saat checkout; promo tipe `cashback` mengkreditkan saldo ke Wallet via `WalletService::credit()` (`WalletMutation::REF_CASHBACK`) setelah transaksi berstatus `SUCCESS`; kuota dan anggaran otomatis dilepas (`releaseOnFailure()`) saat `failAndRefund()`.
+- **API Mobile (`routes/api/promos.php`):** Menambahkan `GET /api/v1/promos`, `POST /api/v1/promos/validate`, dan dukungan `promo_code` pada `POST /api/v1/transactions`.
+- **Admin Web V2 (`resources/views/admin/v2/promo/`):** Membangun halaman `index`, `create`, `edit`, `show`, serta export CSV sesuai screen Stitch `bc5a132e83fe450cbeb60e8e172fd3ee` dengan Gate `manage-promos` (semua admin bisa melihat; hanya Super Admin & Finance Admin yang dapat membuat/mengedit/toggle).
+- **Verifikasi:** `AdminPromoV2Test`, `PromoTransactionFlowTest`, dan `AdminV2RoutesTest` (18 passed / 165 assertions) serta `TransactionFlowTest` (7 passed / 24 assertions).
+
 ## [Unreleased / Versi Terkini] - 2026-11-30
+
+### Supplier V2 — tahap penyelarasan Stitch (2026-12-01)
+- Daftar supplier memakai tabel dan ringkasan; metrik tanpa sumber nyata ditandai belum tersedia.
+- Normalisasi status circuit dan jumlah katalog diperbaiki; query tab produk/error diterapkan kembali saat membuka detail.
+- Endpoint ping V2 tidak lagi memakai simulasi; saldo V2 memerlukan capability live driver dan respons valid, tanpa fallback saldo contoh. Cache saldo berlaku lima menit.
+- V1 tetap memakai layanan saldo/ping yang sudah ada. MLink menambahkan pemeriksaan capability live secara aditif.
+- Lanjutan: form tambah supplier V2 (dibuat nonaktif), pemeriksaan saldo massal berurutan, paksa circuit OPEN dengan alasan/audit, dan konfigurasi whitelist callback per supplier. Penulisan secret webhook tersedia untuk MLink; nilai tersimpan tidak dikirim balik ke form.
+- Whitelist opt-in diperiksa di endpoint callback supplier dan callback PPOB umum; supplier tanpa whitelist mempertahankan perilaku sebelumnya.
+- Detail memakai susunan form utama dan panel diagnostik sesuai struktur Stitch, tabel mapping RC dan pemetaan SKU internal; dropdown V2 dan modal Alpine menggantikan kontrol native di halaman detail.
+- Regresi route V2, operasi supplier V1, dan validasi webhook: 43 tes/270 assertion lulus sebelum pemolesan tabel terakhir. Verifikasi browser visual dan pengujian koneksi supplier nyata masih belum dilakukan; ping/latensi/success rate yang belum memiliki sumber nyata tetap ditandai tidak tersedia.
+- Pengujian tambahan pada AdminV2RoutesTest mencakup create inactive + render detail, enforcement whitelist pada dua jalur callback, saldo unavailable, serta paksa trip dan audit. Hasil akhir file tersebut: 10 tes/117 assertion lulus. Bug default database saat create diperbaiki dengan refresh sebelum pembaruan konfigurasi.
 
 ### Dioptimalkan (Performance)
 * **SQLite WAL & Local Session/Cache Tuning:**
@@ -21,6 +41,12 @@ Seluruh catatan pembaruan, perbaikan keamanan, dan evolusi arsitektur pada platf
   - Menambahkan `AbortController` pada engine `window.Seamless` agar *prefetch on hover* yang belum selesai otomatis dibatalkan saat user mengklik menu, mencegah antrean di PHP CLI server single-process.
 
 ### Ditambahkan (Added)
+* **Admin Web V2 (Stitch UI/UX Foundation & Core Menus — `/office/v2/...`):**
+  - Isolasi rute V2 (`admin.v2.*`) di `routes/admin.php` dan folder view `resources/views/admin/v2/` dengan trait `ResolvesAdminView` sehingga 1 controller melayani V1 & V2 tanpa duplikasi logika.
+  - Design tokens Stitch (Light Mode default + Dark Mode toggle via CSS variables), typography scale, dan Material Symbols Outlined di `resources/css/app.css`, serta izin font Google di `AdminContentSecurityPolicy`.
+  - Layout V2 (`admin/v2/layouts/app.blade.php`) dengan 10 menu sidebar Stitch, `window.Seamless` navigation (swap `<main>` + active sidebar sync), dan komponen reusable Alpine `ajaxTable`.
+  - View Composer `DashboardV2Composer` & `ProductsV2Composer` untuk menyuntikkan metrik V2 (volume 7 hari, layanan teratas, transaksi terbaru, KPI katalog) tanpa mengubah flow controller V1.
+  - Halaman V2 selesai untuk: Dashboard, Transaksi, Produk & Harga, Pengguna & Agen, Keuangan (Top-Up, Ledger, Rekonsiliasi), Supplier, Monitoring Traffic, Audit Trail, Pengaturan Akun, dan placeholder Promo & Cashback.
 * **Nomor Favorit Mobile:** tabel `favorites` dengan unique constraint per pengguna/layanan/provider/nomor, CRUD Sanctum pada `/api/v1/favorites`, dan spesifikasi Swagger/OpenAPI diperbarui.
 
 * **API Traffic Monitoring Engine:**
@@ -48,6 +74,12 @@ Seluruh catatan pembaruan, perbaikan keamanan, dan evolusi arsitektur pada platf
 ## [Fase 10 - Admin Backoffice] - 2026-11-09
 
 ### Ditambahkan (Added)
+* **Admin Web V2 (Stitch UI/UX Foundation & Core Menus — `/office/v2/...`):**
+  - Isolasi rute V2 (`admin.v2.*`) di `routes/admin.php` dan folder view `resources/views/admin/v2/` dengan trait `ResolvesAdminView` sehingga 1 controller melayani V1 & V2 tanpa duplikasi logika.
+  - Design tokens Stitch (Light Mode default + Dark Mode toggle via CSS variables), typography scale, dan Material Symbols Outlined di `resources/css/app.css`, serta izin font Google di `AdminContentSecurityPolicy`.
+  - Layout V2 (`admin/v2/layouts/app.blade.php`) dengan 10 menu sidebar Stitch, `window.Seamless` navigation (swap `<main>` + active sidebar sync), dan komponen reusable Alpine `ajaxTable`.
+  - View Composer `DashboardV2Composer` & `ProductsV2Composer` untuk menyuntikkan metrik V2 (volume 7 hari, layanan teratas, transaksi terbaru, KPI katalog) tanpa mengubah flow controller V1.
+  - Halaman V2 selesai untuk: Dashboard, Transaksi, Produk & Harga, Pengguna & Agen, Keuangan (Top-Up, Ledger, Rekonsiliasi), Supplier, Monitoring Traffic, Audit Trail, Pengaturan Akun, dan placeholder Promo & Cashback.
 
 * Admin layout dengan Tailwind dark-mode & navigasi sidebar terstruktur (Dashboard, Transaksi, Produk & SKU, Operator & Prefix, Vendor Gateway, Mitra B2B, Pengguna Mobile, Keuangan & Deposit, Sistem & Keamanan).
 * Modul transaksi backoffice: Filter komprehensif, ekspor CSV, status override, manual refund, cetak struk kasir thermal (80mm/58mm), dan salin format teks WhatsApp.
@@ -59,6 +91,12 @@ Seluruh catatan pembaruan, perbaikan keamanan, dan evolusi arsitektur pada platf
 ## [Fase 1 s/d 9 - Core Engine PPOB & Partner H2H] - 2026-10-28 s/d 2026-11-08
 
 ### Ditambahkan (Added)
+* **Admin Web V2 (Stitch UI/UX Foundation & Core Menus — `/office/v2/...`):**
+  - Isolasi rute V2 (`admin.v2.*`) di `routes/admin.php` dan folder view `resources/views/admin/v2/` dengan trait `ResolvesAdminView` sehingga 1 controller melayani V1 & V2 tanpa duplikasi logika.
+  - Design tokens Stitch (Light Mode default + Dark Mode toggle via CSS variables), typography scale, dan Material Symbols Outlined di `resources/css/app.css`, serta izin font Google di `AdminContentSecurityPolicy`.
+  - Layout V2 (`admin/v2/layouts/app.blade.php`) dengan 10 menu sidebar Stitch, `window.Seamless` navigation (swap `<main>` + active sidebar sync), dan komponen reusable Alpine `ajaxTable`.
+  - View Composer `DashboardV2Composer` & `ProductsV2Composer` untuk menyuntikkan metrik V2 (volume 7 hari, layanan teratas, transaksi terbaru, KPI katalog) tanpa mengubah flow controller V1.
+  - Halaman V2 selesai untuk: Dashboard, Transaksi, Produk & Harga, Pengguna & Agen, Keuangan (Top-Up, Ledger, Rekonsiliasi), Supplier, Monitoring Traffic, Audit Trail, Pengaturan Akun, dan placeholder Promo & Cashback.
 
 * Autentikasi Pengguna & OTP WhatsApp via driver Fonnte & WaBiz.
 * Dompet Saldo Pengguna, mutasi saldo double-entry append-only, dan integrasi payment gateway Midtrans & Xendit.

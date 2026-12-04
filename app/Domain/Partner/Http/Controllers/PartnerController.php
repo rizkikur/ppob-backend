@@ -102,7 +102,8 @@ class PartnerController extends ApiController
             $product,
             $data['customer_number'],
             $data['inquiry_id'] ?? null,
-            $data['amount'] ?? null
+            $data['amount'] ?? null,
+            $request->header('Idempotency-Key'),
         );
 
         $tx->loadMissing(['product']);

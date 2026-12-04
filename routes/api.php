@@ -18,6 +18,7 @@ require __DIR__.'/api/auth.php';
 require __DIR__.'/api/security.php';
 require __DIR__.'/api/wallet.php';
 require __DIR__.'/api/products.php';
+require __DIR__.'/api/promos.php';
 require __DIR__.'/api/favorites.php';
 require __DIR__.'/api/inquiry.php';
 require __DIR__.'/api/transactions.php';
@@ -27,15 +28,16 @@ require __DIR__.'/partner.php';
 
 // ─── API v1 Prefix Group (OpenAPI Standard) ───────────────────────────────────
 
-Route::prefix('api/v1')->group(function () {
+Route::prefix('api/v1')->name('api.v1.')->group(function () {
     require __DIR__.'/api/auth.php';
     require __DIR__.'/api/security.php';
     require __DIR__.'/api/wallet.php';
     require __DIR__.'/api/products.php';
+    require __DIR__.'/api/promos.php';
     require __DIR__.'/api/favorites.php';
     require __DIR__.'/api/inquiry.php';
     require __DIR__.'/api/transactions.php';
-    Route::name('api.v1.')->group(__DIR__.'/api/webhooks.php');
+    require __DIR__.'/api/webhooks.php';
     require __DIR__.'/api/home.php';
     require __DIR__.'/partner.php';
 });

@@ -4,13 +4,18 @@ namespace App\Domain\Admin\Services;
 
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Models\AdminAuditLog;
+use App\Domain\Ppob\Drivers\MLinkGatewayDriver;
 use App\Domain\Ppob\Models\ProductSupplierRoute;
 use App\Domain\Ppob\Services\CircuitBreakerService;
+use App\Domain\Ppob\Services\ProviderErrorMappingService;
 use App\Domain\Product\Models\Provider;
+use App\Domain\Product\Models\ProviderErrorMapping;
+use App\Domain\Product\Models\ProviderProduct;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class AdminProviderManagementService
 {
@@ -18,6 +23,53 @@ class AdminProviderManagementService
         protected CircuitBreakerService $circuitBreakerService,
         protected AdminAuditLogService $auditLogService
     ) {}
+
+    public function createProvider(array $data, Admin $admin): Provider
+    {
+        return DB::transaction(function () use ($data, $admin): Provider {
+            $provider = Provider::create([
+                'name' => $data['name'],
+                'code' => $data['code'],
+                'driver' => $data['driver'],
+                'is_active' => false,
+                'config' => [],
+            ]);
+
+            return $this->updateProviderSettings($provider->refresh(), $data, $admin);
+        });
+    }
+
+    public function forceOpenCircuitBreaker(Provider $provider, Admin $admin, string $reason): void
+    {
+        $this->circuitBreakerService->forceOpen($provider->code);
+        $this->auditLogService->log($admin, 'provider.circuit_force_open', $provider, null, $reason);
+    }
+
+    /** @param list<string> $allowedIps */
+    public function updateCallbackSecurity(Provider $provider, Admin $admin, array $allowedIps, ?string $webhookSecret): void
+    {
+        DB::transaction(function () use ($provider, $admin, $allowedIps, $webhookSecret): void {
+            $locked = Provider::query()->lockForUpdate()->findOrFail($provider->id);
+            $config = $locked->config ?? [];
+            $config['callback_allowed_ips'] = $allowedIps;
+
+            if ($webhookSecret !== null) {
+                if (! in_array($locked->driver, ['MLinkGatewayDriver', MLinkGatewayDriver::class], true)) {
+                    throw ValidationException::withMessages([
+                        'webhook_secret' => 'Driver ini belum mendukung pengaturan secret melalui halaman Supplier.',
+                    ]);
+                }
+
+                $config['webhook_secret'] = $webhookSecret;
+            }
+
+            $locked->update(['config' => $config]);
+            $this->auditLogService->log($admin, 'provider.security_updated', $locked, [
+                'allowed_ips' => $allowedIps,
+                'secret_changed' => $webhookSecret !== null,
+            ]);
+        });
+    }
 
     /**
      * Retrieve all providers with their realtime circuit breaker state.
@@ -316,7 +368,7 @@ class AdminProviderManagementService
     {
         $driverClass = $provider->driver;
         if ($driverClass && ! str_contains($driverClass, '\\')) {
-            $driverClass = 'App\\Domain\\Ppob\\Drivers\\' . $driverClass;
+            $driverClass = 'App\\Domain\\Ppob\\Drivers\\'.$driverClass;
         }
 
         if ($driverClass && class_exists($driverClass)) {
@@ -325,10 +377,11 @@ class AdminProviderManagementService
                 try {
                     $res = $driver->checkBalance($provider);
                     $cents = (int) ($res['balance_cents'] ?? 0);
+
                     return [
                         'success' => true,
                         'balance_cents' => $cents,
-                        'balance_formatted' => 'Rp ' . number_format($cents / 100, 0, ',', '.'),
+                        'balance_formatted' => 'Rp '.number_format($cents / 100, 0, ',', '.'),
                         'message' => 'Saldo berhasil dicek dari gateway upstream.',
                     ];
                 } catch (\Throwable $e) {
@@ -336,7 +389,7 @@ class AdminProviderManagementService
                         'success' => false,
                         'balance_cents' => 0,
                         'balance_formatted' => 'Rp 0',
-                        'message' => 'Gagal mengambil saldo: ' . $e->getMessage(),
+                        'message' => 'Gagal mengambil saldo: '.$e->getMessage(),
                     ];
                 }
             }
@@ -344,21 +397,63 @@ class AdminProviderManagementService
 
         // Fallback default simulation for providers with balance API
         $mockBalance = (int) ($provider->config['simulated_balance_cents'] ?? 250000000); // Rp 2.500.000
+
         return [
             'success' => true,
             'balance_cents' => $mockBalance,
-            'balance_formatted' => 'Rp ' . number_format($mockBalance / 100, 0, ',', '.'),
+            'balance_formatted' => 'Rp '.number_format($mockBalance / 100, 0, ',', '.'),
             'message' => 'Saldo provider berhasil diperoleh.',
         ];
+    }
+
+    /** @return array{success: bool, message: string, balance_cents?: int, balance_formatted?: string, checked_at?: string} */
+    public function checkLiveProviderBalance(Provider $provider): array
+    {
+        $cacheKey = 'provider:v2:'.$provider->id.':balance';
+        $driverClass = $provider->driver;
+        if ($driverClass && ! str_contains($driverClass, '\\')) {
+            $driverClass = 'App\\Domain\\Ppob\\Drivers\\'.$driverClass;
+        }
+
+        $error = 'Pemeriksaan saldo nyata belum tersedia atau koneksi supplier belum dikonfigurasi.';
+        try {
+            if ($provider->supports_balance_api && $driverClass && class_exists($driverClass)) {
+                $driver = app($driverClass);
+                if (method_exists($driver, 'supportsLiveBalance') && method_exists($driver, 'checkBalance') && $driver->supportsLiveBalance($provider)) {
+                    $response = $driver->checkBalance($provider);
+                    $cents = $response['balance_cents'] ?? null;
+                    if (($response['success'] ?? false) === true && is_int($cents) && $cents >= 0) {
+                        $result = [
+                            'success' => true,
+                            'balance_cents' => $cents,
+                            'balance_formatted' => 'Rp '.number_format($cents / 100, 0, ',', '.'),
+                            'checked_at' => now()->toIso8601String(),
+                            'message' => 'Saldo diperoleh dari supplier.',
+                        ];
+                        Cache::put($cacheKey, $result, now()->addMinutes(5));
+
+                        return $result;
+                    }
+
+                    $error = 'Supplier belum mengembalikan saldo yang valid.';
+                }
+            }
+        } catch (\Throwable) {
+            $error = 'Pemeriksaan saldo gagal. Silakan coba lagi.';
+        }
+
+        Cache::forget($cacheKey);
+
+        return ['success' => false, 'message' => $error];
     }
 
     /**
      * Store or update error mapping for a provider.
      */
-    public function storeErrorMapping(Provider $provider, array $data, Admin $admin): \App\Domain\Product\Models\ProviderErrorMapping
+    public function storeErrorMapping(Provider $provider, array $data, Admin $admin): ProviderErrorMapping
     {
         return DB::transaction(function () use ($provider, $data, $admin) {
-            $mapping = \App\Domain\Product\Models\ProviderErrorMapping::updateOrCreate(
+            $mapping = ProviderErrorMapping::updateOrCreate(
                 [
                     'provider_id' => $provider->id,
                     'upstream_code' => $data['upstream_code'],
@@ -382,7 +477,7 @@ class AdminProviderManagementService
                 reason: "Perbarui pemetaan error code [{$data['upstream_code']}] untuk provider {$provider->name}"
             );
 
-            \App\Domain\Ppob\Services\ProviderErrorMappingService::clearProviderCache($provider);
+            ProviderErrorMappingService::clearProviderCache($provider);
 
             return $mapping;
         });
@@ -391,7 +486,7 @@ class AdminProviderManagementService
     /**
      * Delete error mapping for a provider.
      */
-    public function deleteErrorMapping(Provider $provider, \App\Domain\Product\Models\ProviderErrorMapping $mapping, Admin $admin): void
+    public function deleteErrorMapping(Provider $provider, ProviderErrorMapping $mapping, Admin $admin): void
     {
         DB::transaction(function () use ($provider, $mapping, $admin) {
             $code = $mapping->upstream_code;
@@ -405,7 +500,7 @@ class AdminProviderManagementService
                 reason: "Hapus pemetaan error code [{$code}] untuk provider {$provider->name}"
             );
 
-            \App\Domain\Ppob\Services\ProviderErrorMappingService::clearProviderCache($provider);
+            ProviderErrorMappingService::clearProviderCache($provider);
         });
     }
 
@@ -414,12 +509,12 @@ class AdminProviderManagementService
      *
      * @return array{synced: int, total: int}
      */
-    public function syncUpstreamProducts(Provider $provider, Admin $admin): array
+    public function syncUpstreamProducts(Provider $provider, Admin $admin, bool $allowSampleFallback = true): array
     {
-        return DB::transaction(function () use ($provider, $admin) {
+        return DB::transaction(function () use ($provider, $admin, $allowSampleFallback) {
             $driverClass = $provider->driver;
             if ($driverClass && ! str_contains($driverClass, '\\')) {
-                $driverClass = 'App\\Domain\\Ppob\\Drivers\\' . $driverClass;
+                $driverClass = 'App\\Domain\\Ppob\\Drivers\\'.$driverClass;
             }
             $items = [];
 
@@ -439,11 +534,11 @@ class AdminProviderManagementService
                             'supplier_sku' => strtolower($route->product->sku_code),
                             'name' => $route->product->name,
                             'category_name' => $route->product->category?->name ?? 'General',
-                            'cost_cents' => $route->cost_cents ?: $route->product->base_price_cents,
+                            'cost_cents' => ($route->cost_cents !== null && $route->cost_cents !== 0) ? (int) $route->cost_cents : ($route->product->base_price_cents?->toCents() ?? 0),
                             'status' => $route->is_active ? 'active' : 'maintenance',
                         ];
                     }
-                } else {
+                } elseif ($allowSampleFallback) {
                     // Sample default catalog
                     $items = [
                         ['supplier_sku' => 'dna10', 'name' => 'DANA 10.000', 'category_name' => 'E-Money', 'cost_cents' => 995000, 'status' => 'active'],
@@ -457,7 +552,7 @@ class AdminProviderManagementService
 
             $syncedCount = 0;
             foreach ($items as $item) {
-                \App\Domain\Product\Models\ProviderProduct::updateOrCreate(
+                ProviderProduct::updateOrCreate(
                     [
                         'provider_id' => $provider->id,
                         'supplier_sku' => $item['supplier_sku'],
@@ -487,18 +582,18 @@ class AdminProviderManagementService
                 reason: "Sinkronisasi {$syncedCount} produk upstream dari gateway {$provider->name} [{$targetEndpoint}]"
             );
 
-            Log::info("PPOB Provider sync products completed", [
+            Log::info('PPOB Provider sync products completed', [
                 'provider_id' => $provider->id,
                 'provider_code' => $provider->code,
                 'admin_id' => $admin->id,
                 'admin_email' => $admin->email,
                 'synced_count' => $syncedCount,
-                'total_products' => \App\Domain\Product\Models\ProviderProduct::where('provider_id', $provider->id)->count(),
+                'total_products' => ProviderProduct::where('provider_id', $provider->id)->count(),
             ]);
 
             return [
                 'synced' => $syncedCount,
-                'total' => \App\Domain\Product\Models\ProviderProduct::where('provider_id', $provider->id)->count(),
+                'total' => ProviderProduct::where('provider_id', $provider->id)->count(),
             ];
         });
     }
@@ -512,7 +607,7 @@ class AdminProviderManagementService
     {
         $driverClass = $provider->driver;
         if ($driverClass && ! str_contains($driverClass, '\\')) {
-            $driverClass = 'App\\Domain\\Ppob\\Drivers\\' . $driverClass;
+            $driverClass = 'App\\Domain\\Ppob\\Drivers\\'.$driverClass;
         }
         $rawItems = [];
 
@@ -531,7 +626,7 @@ class AdminProviderManagementService
                         'supplier_sku' => strtolower($route->product->sku_code),
                         'name' => $route->product->name,
                         'category_name' => $route->product->category?->name ?? 'General',
-                        'cost_cents' => $route->cost_cents ?: $route->product->base_price_cents,
+                        'cost_cents' => ($route->cost_cents !== null && $route->cost_cents !== 0) ? (int) $route->cost_cents : ($route->product->base_price_cents?->toCents() ?? 0),
                         'status' => $route->is_active ? 'active' : 'maintenance',
                     ];
                 }
@@ -539,7 +634,7 @@ class AdminProviderManagementService
         }
 
         // Ambil existing products untuk provider ini
-        $existingProducts = \App\Domain\Product\Models\ProviderProduct::where('provider_id', $provider->id)
+        $existingProducts = ProviderProduct::where('provider_id', $provider->id)
             ->get()
             ->keyBy('supplier_sku');
 
@@ -571,14 +666,14 @@ class AdminProviderManagementService
                 'name' => (string) ($item['name'] ?? $sku),
                 'category_name' => $cat,
                 'cost_cents' => $costCents,
-                'cost_formatted' => 'Rp ' . number_format($costRp, 0, ',', '.'),
+                'cost_formatted' => 'Rp '.number_format($costRp, 0, ',', '.'),
                 'status' => $item['status'] ?? 'active',
                 'raw_status' => strtoupper((string) ($item['raw_data']['status'] ?? ($item['status'] === 'active' ? 'OPEN' : 'CLOSE'))),
                 'is_existing' => $isExisting,
                 'existing_cost_cents' => $existingCostCents,
-                'existing_cost_formatted' => $existing ? 'Rp ' . number_format((int) round($existing->cost_cents / 100), 0, ',', '.') : null,
+                'existing_cost_formatted' => $existing ? 'Rp '.number_format((int) round($existing->cost_cents / 100), 0, ',', '.') : null,
                 'price_diff' => $priceDiff,
-                'price_diff_formatted' => $priceDiff !== 0 ? (($priceDiff > 0 ? '+' : '') . 'Rp ' . number_format((int) round($priceDiff / 100), 0, ',', '.')) : null,
+                'price_diff_formatted' => $priceDiff !== 0 ? (($priceDiff > 0 ? '+' : '').'Rp '.number_format((int) round($priceDiff / 100), 0, ',', '.')) : null,
                 'existing_status' => $existing?->status,
             ];
         }
@@ -607,7 +702,7 @@ class AdminProviderManagementService
         return DB::transaction(function () use ($provider, $selectedSkus, $admin) {
             $driverClass = $provider->driver;
             if ($driverClass && ! str_contains($driverClass, '\\')) {
-                $driverClass = 'App\\Domain\\Ppob\\Drivers\\' . $driverClass;
+                $driverClass = 'App\\Domain\\Ppob\\Drivers\\'.$driverClass;
             }
             $items = [];
 
@@ -618,6 +713,27 @@ class AdminProviderManagementService
                 }
             }
 
+            if (empty($items)) {
+                $existingRoutes = $provider->supplierRoutes()->with('product.category')->get();
+                foreach ($existingRoutes as $route) {
+                    if (! $route->product) {
+                        continue;
+                    }
+
+                    $costCents = $route->cost_cents;
+                    if ($costCents === null || $costCents === 0) {
+                        $costCents = $route->product->base_price_cents?->toCents() ?? 0;
+                    }
+
+                    $items[] = [
+                        'supplier_sku' => $route->supplier_sku ?: strtolower($route->product->sku_code),
+                        'name' => $route->product->name,
+                        'category_name' => $route->product->category?->name ?? 'General',
+                        'cost_cents' => (int) $costCents,
+                        'status' => $route->is_active ? 'active' : 'maintenance',
+                    ];
+                }
+            }
             $selectedMap = array_flip($selectedSkus);
             $importedCount = 0;
 
@@ -627,7 +743,7 @@ class AdminProviderManagementService
                     continue;
                 }
 
-                \App\Domain\Product\Models\ProviderProduct::updateOrCreate(
+                ProviderProduct::updateOrCreate(
                     [
                         'provider_id' => $provider->id,
                         'supplier_sku' => $sku,
@@ -660,7 +776,7 @@ class AdminProviderManagementService
 
             return [
                 'imported' => $importedCount,
-                'total' => \App\Domain\Product\Models\ProviderProduct::where('provider_id', $provider->id)->count(),
+                'total' => ProviderProduct::where('provider_id', $provider->id)->count(),
             ];
         });
     }
@@ -675,7 +791,7 @@ class AdminProviderManagementService
         return DB::transaction(function () use ($provider, $admin) {
             $driverClass = $provider->driver;
             if ($driverClass && ! str_contains($driverClass, '\\')) {
-                $driverClass = 'App\\Domain\\Ppob\\Drivers\\' . $driverClass;
+                $driverClass = 'App\\Domain\\Ppob\\Drivers\\'.$driverClass;
             }
             $items = [];
 
@@ -686,7 +802,7 @@ class AdminProviderManagementService
                 }
             }
 
-            $existingProducts = \App\Domain\Product\Models\ProviderProduct::where('provider_id', $provider->id)
+            $existingProducts = ProviderProduct::where('provider_id', $provider->id)
                 ->get()
                 ->keyBy('supplier_sku');
 
@@ -732,14 +848,14 @@ class AdminProviderManagementService
     /**
      * Simpan / Tambah produk upstream manual untuk provider.
      */
-    public function storeProviderProduct(Provider $provider, array $data, Admin $admin): \App\Domain\Product\Models\ProviderProduct
+    public function storeProviderProduct(Provider $provider, array $data, Admin $admin): ProviderProduct
     {
         return DB::transaction(function () use ($provider, $data, $admin) {
             $costCents = isset($data['cost'])
                 ? (int) round(((float) $data['cost']) * 100)
                 : (int) ($data['cost_cents'] ?? 0);
 
-            $product = \App\Domain\Product\Models\ProviderProduct::updateOrCreate(
+            $product = ProviderProduct::updateOrCreate(
                 [
                     'provider_id' => $provider->id,
                     'supplier_sku' => $data['supplier_sku'],
@@ -770,7 +886,7 @@ class AdminProviderManagementService
     /**
      * Update produk upstream manual untuk provider.
      */
-    public function updateProviderProduct(Provider $provider, \App\Domain\Product\Models\ProviderProduct $product, array $data, Admin $admin): \App\Domain\Product\Models\ProviderProduct
+    public function updateProviderProduct(Provider $provider, ProviderProduct $product, array $data, Admin $admin): ProviderProduct
     {
         return DB::transaction(function () use ($provider, $product, $data, $admin) {
             $costCents = isset($data['cost'])
@@ -802,7 +918,7 @@ class AdminProviderManagementService
     /**
      * Hapus produk upstream dari provider.
      */
-    public function deleteProviderProduct(Provider $provider, \App\Domain\Product\Models\ProviderProduct $product, Admin $admin): void
+    public function deleteProviderProduct(Provider $provider, ProviderProduct $product, Admin $admin): void
     {
         DB::transaction(function () use ($provider, $product, $admin) {
             $sku = $product->supplier_sku;

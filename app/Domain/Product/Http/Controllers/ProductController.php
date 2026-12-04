@@ -32,6 +32,30 @@ class ProductController extends ApiController
         );
     }
 
+    public function sandboxScenarios(): JsonResponse
+    {
+        if (! SandboxDriver::enabled()) {
+            return $this->notFound('Skenario Development tidak tersedia.');
+        }
+
+        $products = Product::query()->active()
+            ->whereHas('provider', fn ($query) => $query->where('code', SandboxDriver::PROVIDER_CODE)->where('is_active', true))
+            ->whereIn('sku_code', array_keys(config('ppob.sandbox.products')))
+            ->orderBy('sku_code')
+            ->get();
+
+        return $this->success([
+            'profile' => 'development',
+            'callback_delay_seconds' => (int) config('ppob.sandbox.callback_delay_seconds'),
+            'products' => $products->map(fn (Product $product): array => [
+                'sku_code' => $product->sku_code,
+                'name' => $product->name,
+                'requires_inquiry' => $product->isPostpaid() || $product->isOpenAmount(),
+                'scenarios' => SandboxDriver::destinationsFor($product->sku_code),
+            ]),
+        ]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();

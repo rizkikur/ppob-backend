@@ -11,6 +11,7 @@ use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Wallet\Models\Wallet;
 use App\Domain\Wallet\Models\WalletMutation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -259,6 +260,46 @@ class WebhookValidationTest extends TestCase
             'event_id' => $payload['event_id'],
             'source' => 'pln',
         ]);
+    }
+
+    public function test_webhook_can_retry_after_rolling_back_event_and_status_change(): void
+    {
+        $transaction = Transaction::create([
+            'user_id' => $this->user->id,
+            'product_id' => $this->product->id,
+            'customer_number' => '1234567890',
+            'amount_cents' => 1050000,
+            'sell_price_cents' => 1050000,
+            'status' => Transaction::STATUS_PROCESSING,
+            'idempotency_key' => 'TX-WH-RETRY',
+        ]);
+        $payload = [
+            'event_id' => 'EVT-RETRY',
+            'transaction_id' => $transaction->id,
+            'provider_ref' => 'REF-PLN-RETRY',
+            'status' => 'success',
+        ];
+        $headers = [
+            'X-Signature' => $this->generateSignature($payload),
+            'X-Timestamp' => (string) now()->timestamp,
+            'X-Provider' => 'pln',
+        ];
+        $failUpdate = true;
+        Event::listen('eloquent.updated: '.Transaction::class, function () use (&$failUpdate): void {
+            if ($failUpdate) {
+                throw new \RuntimeException('Simulated failure after transaction update');
+            }
+        });
+
+        $this->postJson('/ppob/callback', $payload, $headers)->assertServerError();
+
+        $this->assertDatabaseMissing('processed_webhook_events', ['event_id' => 'EVT-RETRY']);
+        $this->assertSame(Transaction::STATUS_PROCESSING, $transaction->fresh()->status);
+
+        $failUpdate = false;
+        $this->postJson('/ppob/callback', $payload, $headers)->assertOk();
+        $this->assertDatabaseHas('processed_webhook_events', ['event_id' => 'EVT-RETRY']);
+        $this->assertSame(Transaction::STATUS_SUCCESS, $transaction->fresh()->status);
     }
 
     public function test_webhook_failure_status_triggers_auto_refund(): void

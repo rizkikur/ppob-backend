@@ -10,6 +10,7 @@ use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Services\TransactionService;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
+use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -61,7 +62,7 @@ class AdminTransactionManagementService
                 'user.userTier' => fn ($q) => $q->select(['id', 'name', 'label']),
                 'product' => fn ($q) => $q->select(['id', 'category_id', 'provider_id', 'operator_id', 'name', 'sku_code', 'base_price_cents']),
                 'product.provider' => fn ($q) => $q->select(['id', 'name']),
-                'product.category' => fn ($q) => $q->select(['id', 'name', 'slug']),
+                'product.category' => fn ($q) => $q->select(['id', 'name', 'code']),
                 'partner' => fn ($q) => $q->select(['id', 'name', 'code']),
                 'supplier' => fn ($q) => $q->select(['id', 'name']),
                 'originalSupplier' => fn ($q) => $q->select(['id', 'name']),
@@ -96,6 +97,41 @@ class AdminTransactionManagementService
             });
         }
 
+        // Specific ID Transaksi filter (Stitch V2)
+        if (! empty($filters['tx_id'])) {
+            $txId = trim((string) $filters['tx_id']);
+            $query->where(function ($sub) use ($txId) {
+                if (is_numeric($txId)) {
+                    $sub->orWhere('id', (int) $txId);
+                }
+                $sub->orWhere('reference_no', 'like', "%{$txId}%");
+            });
+        }
+
+        // Specific Customer Number filter (Stitch V2)
+        if (! empty($filters['customer_number'])) {
+            $cust = trim((string) $filters['customer_number']);
+            $query->where('customer_number', 'like', "%{$cust}%");
+        }
+
+        // Operator filter (Stitch V2)
+        if (! empty($filters['operator_id'])) {
+            $operatorId = (int) $filters['operator_id'];
+            $query->whereHas('product', fn ($p) => $p->where('operator_id', $operatorId));
+        }
+
+        // SKU Code filter (Stitch V2)
+        if (! empty($filters['sku_code'])) {
+            $sku = trim((string) $filters['sku_code']);
+            $query->whereHas('product', fn ($p) => $p->where('sku_code', $sku));
+        }
+
+        // Denom (Sell Price in Rupiah) filter (Stitch V2)
+        if (! empty($filters['denom'])) {
+            $denomCents = (int) $filters['denom'] * 100;
+            $query->where('sell_price_cents', $denomCents);
+        }
+
         // Status Filter
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -120,16 +156,18 @@ class AdminTransactionManagementService
             $query->where('partner_id', (int) $filters['partner_id']);
         }
 
-        // Date Range Filter
+        // Date Range Filter (sargable timestamp bounds to preserve created_at index usage)
         if (! empty($filters['date_start']) && ! empty($filters['date_end'])) {
             $start = min($filters['date_start'], $filters['date_end']);
             $end = max($filters['date_start'], $filters['date_end']);
-            $query->whereDate('created_at', '>=', $start)
-                ->whereDate('created_at', '<=', $end);
+            $query->whereBetween('created_at', [
+                Carbon::parse($start)->startOfDay(),
+                Carbon::parse($end)->endOfDay(),
+            ]);
         } elseif (! empty($filters['date_start'])) {
-            $query->whereDate('created_at', '>=', $filters['date_start']);
+            $query->where('created_at', '>=', Carbon::parse($filters['date_start'])->startOfDay());
         } elseif (! empty($filters['date_end'])) {
-            $query->whereDate('created_at', '<=', $filters['date_end']);
+            $query->where('created_at', '<=', Carbon::parse($filters['date_end'])->endOfDay());
         }
 
         return $query->latest('created_at');
@@ -146,6 +184,32 @@ class AdminTransactionManagementService
     }
 
     /**
+     * Compute aggregate summary totals for active transaction filters (Stitch V2).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{count: int, total_sell_rupiah: int, total_hpp_rupiah: int, total_profit_rupiah: int}
+     */
+    public function getFilteredSummary(array $filters): array
+    {
+        $agg = $this->buildQuery($filters)
+            ->reorder()
+            ->toBase()
+            ->select([])
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(sell_price_cents), 0) as total_sell_cents, COALESCE(SUM(amount_cents), 0) as total_hpp_cents')
+            ->first();
+
+        $sellRupiah = (int) round(((int) ($agg->total_sell_cents ?? 0)) / 100);
+        $hppRupiah = (int) round(((int) ($agg->total_hpp_cents ?? 0)) / 100);
+
+        return [
+            'count' => (int) ($agg->total_count ?? 0),
+            'total_sell_rupiah' => $sellRupiah,
+            'total_hpp_rupiah' => $hppRupiah,
+            'total_profit_rupiah' => $sellRupiah - $hppRupiah,
+        ];
+    }
+
+    /**
      * Export filtered transactions into streaming CSV.
      *
      * @param  array<string, mixed>  $filters
@@ -154,6 +218,16 @@ class AdminTransactionManagementService
     {
         $filename = 'transaksi-ppob-'.now()->format('Ymd-His').'.csv';
         $query = $this->buildQuery($filters);
+        $limit = (int) config('admin.sync_transaction_export_limit', 5000);
+        $transactionIds = (clone $query)->reorder()->select('id')->limit($limit + 1)->toBase()->pluck('id');
+
+        abort_if(
+            $transactionIds->count() > $limit,
+            422,
+            "Export CSV langsung maksimal {$limit} transaksi. Persempit filter atau gunakan export asinkron di halaman Transaksi Admin V1.",
+        );
+
+        $query->whereIntegerInRaw('id', $transactionIds->all())->orderByDesc('id');
 
         return response()->streamDownload(function () use ($query) {
             $handle = fopen('php://output', 'w');

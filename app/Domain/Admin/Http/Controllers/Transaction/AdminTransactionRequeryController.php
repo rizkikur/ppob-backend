@@ -2,6 +2,7 @@
 
 namespace App\Domain\Admin\Http\Controllers\Transaction;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Services\AdminTransactionManagementService;
 use App\Domain\Transaction\Models\Transaction;
@@ -11,6 +12,8 @@ use Illuminate\Http\Request;
 
 class AdminTransactionRequeryController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminTransactionManagementService $transactionService
     ) {}
@@ -33,13 +36,13 @@ class AdminTransactionRequeryController extends Controller
             };
 
             return redirect()
-                ->route('admin.transactions.show', $transaction)
+                ->route($this->adminRoute('admin.transactions.show'), $transaction)
                 ->with('success', $message);
         } catch (\Throwable $e) {
             report($e);
 
             return redirect()
-                ->route('admin.transactions.show', $transaction)
+                ->route($this->adminRoute('admin.transactions.show'), $transaction)
                 ->with('error', 'Status transaksi belum bisa dicek ke supplier. Coba lagi nanti.');
         }
     }

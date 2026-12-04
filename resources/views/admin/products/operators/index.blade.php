@@ -248,7 +248,7 @@
                                         </button>
 
                                         <form action="{{ route('admin.operators.destroy', $op) }}" method="POST"
-                                              onsubmit="return confirm('Hapus operator {{ addslashes($op->name) }}? Produk yang terhubung akan tetap ada.')" class="inline">
+                                              data-admin-confirm="Hapus operator {{ $op->name }}? Produk yang terhubung akan tetap ada." class="inline">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 transition-all">

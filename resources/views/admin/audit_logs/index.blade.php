@@ -34,7 +34,7 @@
         } catch (e) {}
     }
 </script>
-<div class="space-y-6" x-data="auditLogViewer()">
+<div class="space-y-6" x-data="{ ...auditLogViewer(), ...v1AsyncExport('{{ route('admin.exports.async', 'audit_logs') }}') }">
     {{-- Header Section --}}
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -50,6 +50,13 @@
         </div>
 
         <div class="flex items-center gap-2">
+            <button type="button"
+                    @click="startAsyncExport()"
+                    :disabled="isExporting"
+                    class="px-3 py-1.5 bg-emerald-600/10 hover:bg-emerald-600/20 disabled:opacity-60 text-emerald-400 border border-emerald-500/30 font-semibold text-xs rounded-xl transition-all flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span x-text="isExporting ? 'Memproses...' : 'Ekspor CSV'">Ekspor CSV</span>
+            </button>
             <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs font-medium text-slate-300">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                 Immutable Append-Only
@@ -57,9 +64,11 @@
         </div>
     </div>
 
+    @include('admin.components._async_export_banner')
+
     {{-- Filter Panel --}}
     <div class="rounded-2xl bg-slate-900/60 border border-slate-800 p-5 backdrop-blur-sm">
-        <form method="GET" action="{{ route('admin.audit_logs.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <form x-ref="filterForm" method="GET" action="{{ route('admin.audit_logs.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
             {{-- Search Keyword --}}
             <div class="lg:col-span-2">
                 <label class="block text-xs font-medium text-slate-400 mb-1">Cari Keyword</label>

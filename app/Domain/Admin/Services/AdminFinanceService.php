@@ -9,7 +9,9 @@ use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Wallet\Models\TopupRequest;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
+use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -41,16 +43,29 @@ class AdminFinanceService
     }
 
     /**
-     * Get paginated topup requests with filters.
+     * Build filtered query for topup requests (reused by UI pagination and async export).
      *
-     * @param  array{status?: string, search?: string}  $filters
+     * @param  array{status?: string, search?: string, start_date?: string, end_date?: string}  $filters
      */
-    public function getTopupRequests(array $filters = [], int $perPage = 15): Paginator
+    public function buildTopupQuery(array $filters = []): Builder
     {
         $query = TopupRequest::query()->with('user');
 
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
+        }
+
+        if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+            $start = min($filters['start_date'], $filters['end_date']);
+            $end = max($filters['start_date'], $filters['end_date']);
+            $query->whereBetween('created_at', [
+                Carbon::parse($start)->startOfDay(),
+                Carbon::parse($end)->endOfDay(),
+            ]);
+        } elseif (! empty($filters['start_date'])) {
+            $query->where('created_at', '>=', Carbon::parse($filters['start_date'])->startOfDay());
+        } elseif (! empty($filters['end_date'])) {
+            $query->where('created_at', '<=', Carbon::parse($filters['end_date'])->endOfDay());
         }
 
         if (! empty($filters['search'])) {
@@ -69,7 +84,17 @@ class AdminFinanceService
             });
         }
 
-        return $query->latest('id')->simplePaginate($perPage)->withQueryString();
+        return $query->latest('id');
+    }
+
+    /**
+     * Get paginated topup requests with filters.
+     *
+     * @param  array{status?: string, search?: string, start_date?: string, end_date?: string}  $filters
+     */
+    public function getTopupRequests(array $filters = [], int $perPage = 15): Paginator
+    {
+        return $this->buildTopupQuery($filters)->simplePaginate($perPage)->withQueryString();
     }
 
     /**
@@ -213,9 +238,14 @@ class AdminFinanceService
      *
      * @param  array{type?: string, reference_type?: string, search?: string, start_date?: string, end_date?: string}  $filters
      */
-    public function getLedgerMutations(array $filters = [], int $perPage = 25): Paginator
+    /**
+     * Build filtered query for wallet ledger mutations (reused by UI pagination and async export).
+     *
+     * @param  array{type?: string, reference_type?: string, search?: string, start_date?: string, end_date?: string}  $filters
+     */
+    public function buildLedgerQuery(array $filters = []): Builder
     {
-        $query = WalletMutation::query()->with(['user.wallet']);
+        $query = WalletMutation::query()->with(['user']);
 
         if (! empty($filters['type'])) {
             $query->where('type', $filters['type']);
@@ -225,12 +255,17 @@ class AdminFinanceService
             $query->where('reference_type', $filters['reference_type']);
         }
 
-        if (! empty($filters['start_date'])) {
-            $query->whereDate('created_at', '>=', $filters['start_date']);
-        }
-
-        if (! empty($filters['end_date'])) {
-            $query->whereDate('created_at', '<=', $filters['end_date']);
+        if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+            $start = min($filters['start_date'], $filters['end_date']);
+            $end = max($filters['start_date'], $filters['end_date']);
+            $query->whereBetween('created_at', [
+                Carbon::parse($start)->startOfDay(),
+                Carbon::parse($end)->endOfDay(),
+            ]);
+        } elseif (! empty($filters['start_date'])) {
+            $query->where('created_at', '>=', Carbon::parse($filters['start_date'])->startOfDay());
+        } elseif (! empty($filters['end_date'])) {
+            $query->where('created_at', '<=', Carbon::parse($filters['end_date'])->endOfDay());
         }
 
         if (! empty($filters['search'])) {
@@ -242,7 +277,20 @@ class AdminFinanceService
             });
         }
 
-        return $query->latest('id')->simplePaginate($perPage)->withQueryString();
+        return $query->latest('id');
+    }
+
+    /**
+     * Query paginated wallet ledger mutations with filters.
+     *
+     * @param  array{type?: string, reference_type?: string, search?: string, start_date?: string, end_date?: string}  $filters
+     */
+    public function getLedgerMutations(array $filters = [], int $perPage = 25): Paginator
+    {
+        return $this->buildLedgerQuery($filters)
+            ->with(['user.wallet'])
+            ->simplePaginate($perPage)
+            ->withQueryString();
     }
 
     /**
@@ -252,32 +300,7 @@ class AdminFinanceService
      */
     public function streamExportLedgerCsv(array $filters = []): StreamedResponse
     {
-        $query = WalletMutation::query()->with(['user'])->latest('id');
-
-        if (! empty($filters['type'])) {
-            $query->where('type', $filters['type']);
-        }
-
-        if (! empty($filters['reference_type'])) {
-            $query->where('reference_type', $filters['reference_type']);
-        }
-
-        if (! empty($filters['start_date'])) {
-            $query->whereDate('created_at', '>=', $filters['start_date']);
-        }
-
-        if (! empty($filters['end_date'])) {
-            $query->whereDate('created_at', '<=', $filters['end_date']);
-        }
-
-        if (! empty($filters['search'])) {
-            $search = trim($filters['search']);
-            $query->whereHas('user', function ($uq) use ($search) {
-                $uq->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%")
-                    ->orWhere('phone', 'like', "%{$search}%");
-            });
-        }
+        $query = $this->buildLedgerQuery($filters);
 
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',

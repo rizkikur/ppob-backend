@@ -14,6 +14,7 @@ class AdminIpWhitelistTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private Partner $partner;
 
     protected function setUp(): void
@@ -24,7 +25,7 @@ class AdminIpWhitelistTest extends TestCase
             'name' => 'Ops Officer',
             'email' => 'ops@ppob.test',
             'password' => Hash::make('password123'),
-            'role' => AdminRole::OPS_ADMIN,
+            'role' => AdminRole::SUPER_ADMIN,
             'is_active' => true,
         ]);
 

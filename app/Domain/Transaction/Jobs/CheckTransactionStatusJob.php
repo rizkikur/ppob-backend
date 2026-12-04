@@ -2,6 +2,7 @@
 
 namespace App\Domain\Transaction\Jobs;
 
+use App\Domain\Ppob\Drivers\SandboxDriver;
 use App\Domain\Ppob\Services\PpobService;
 use App\Domain\Ppob\Services\ProviderErrorMappingService;
 use App\Domain\Transaction\Models\Transaction;
@@ -24,7 +25,12 @@ class CheckTransactionStatusJob implements ShouldQueue
 
     public int $timeout = 30;
 
-    public function __construct(public readonly Transaction $transaction, public readonly ?string $lookupRef = null) {}
+    public bool $sandboxCallback = false;
+
+    public function __construct(public readonly Transaction $transaction, public readonly ?string $lookupRef = null, bool $sandboxCallback = false)
+    {
+        $this->sandboxCallback = $sandboxCallback;
+    }
 
     public function handle(PpobService $ppobService, TransactionService $transactionService): void
     {
@@ -33,9 +39,14 @@ class CheckTransactionStatusJob implements ShouldQueue
         if (! $tx || $tx->status !== Transaction::STATUS_PROCESSING) {
             return;
         }
+        if ($this->sandboxCallback && (! SandboxDriver::enabled() || $tx->supplier?->code !== SandboxDriver::PROVIDER_CODE)) {
+            return;
+        }
 
         try {
-            $result = $ppobService->checkStatus($tx->product, $this->lookupRef ?? (string) $tx->provider_ref, $tx->supplier);
+            $result = $this->sandboxCallback
+                ? app(SandboxDriver::class)->callbackResult($tx)
+                : $ppobService->checkStatus($tx->product, $this->lookupRef ?? (string) $tx->provider_ref, $tx->supplier);
 
             $status = $result['status'] ?? 'pending';
 

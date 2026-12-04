@@ -34,12 +34,15 @@ class SandboxSeeder extends Seeder
                 ['name' => 'BPJS Kesehatan', 'sort_order' => 7],
             );
             $supplier = Provider::firstOrCreate(['code' => SandboxDriver::PROVIDER_CODE], [
-                'name' => 'FillBill Sandbox',
+                'name' => 'Development',
                 'driver' => SandboxDriver::class,
                 'queue_name' => SandboxDriver::QUEUE,
                 'is_active' => true,
                 'config' => ['supports_callback' => false, 'supports_check_status' => true],
             ]);
+            if ($supplier->name !== 'Development') {
+                $supplier->update(['name' => 'Development']);
+            }
 
             foreach (config('ppob.sandbox.products') as $sku => $fixture) {
                 $category = ProductCategory::where('code', $fixture['category'])->firstOrFail();

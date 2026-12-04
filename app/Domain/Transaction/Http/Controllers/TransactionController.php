@@ -32,7 +32,9 @@ class TransactionController extends ApiController
     {
         $data = $request->validated();
 
-        $existing = $this->findByPaymentKey($request, (string) $request->header('Idempotency-Key'));
+        $idempotencyKey = (string) $request->header('Idempotency-Key');
+        // Riwayat transaksi masih tersedia setelah catatan middleware kedaluwarsa.
+        $existing = $this->findByPaymentKey($request, $idempotencyKey);
         if ($existing !== null) {
             return $this->conflict(
                 'IDEMPOTENCY_CONFLICT',
@@ -41,18 +43,10 @@ class TransactionController extends ApiController
             );
         }
 
-        $skuCode = match ($data['sku_code']) {
-            'TELKOMSEL-5', 'TLS-5000' => 'TSEL5K',
-            'TELKOMSEL-10', 'TLS-10000' => 'TSEL10K',
-            'TELKOMSEL-20', 'TLS-20000' => 'TSEL20K',
-            'TELKOMSEL-50', 'TLS-50000' => 'TSEL50K',
-            'TELKOMSEL-100', 'TLS-100000' => 'TSEL100K',
-            default => $data['sku_code'],
-        };
-
         $product = Product::where('sku_code', $data['sku_code'])->first();
-        if (! $product && $skuCode !== $data['sku_code']) {
-            $product = Product::where('sku_code', $skuCode)->first();
+        $aliases = config('ppob.transaction_sku_aliases');
+        if (! $product && isset($aliases[$data['sku_code']])) {
+            $product = Product::where('sku_code', $aliases[$data['sku_code']])->first();
         }
         if (! $product) {
             throw BusinessException::productNotFound($data['sku_code']);
@@ -67,7 +61,9 @@ class TransactionController extends ApiController
             $product,
             $data['customer_number'],
             $data['inquiry_id'] ?? null,
-            $data['amount'] ?? null
+            $data['amount'] ?? null,
+            $idempotencyKey,
+            $data['promo_code'] ?? null,
         );
 
         $tx->loadMissing(['product.provider', 'product.category']);

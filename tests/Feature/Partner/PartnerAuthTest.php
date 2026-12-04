@@ -4,6 +4,7 @@ namespace Tests\Feature\Partner;
 
 use App\Domain\Partner\Models\Partner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class PartnerAuthTest extends TestCase
@@ -89,6 +90,18 @@ class PartnerAuthTest extends TestCase
                 'success' => false,
                 'error_code' => 'PARTNER_KEY_INVALID',
             ]);
+    }
+
+    public function test_unreadable_partner_secret_fails_closed(): void
+    {
+        $headers = $this->partnerHeaders($this->partner, 'GET', '/partner/balance');
+        $this->partner->update(['secret' => 'unreadable-credential']);
+        Log::spy();
+
+        $this->getJson('/partner/balance', $headers)
+            ->assertUnauthorized()
+            ->assertJsonPath('error_code', 'PARTNER_SIGNATURE_INVALID');
+        Log::shouldHaveReceived('error')->with('Kredensial API mitra gagal didekripsi.', ['partner_id' => $this->partner->id])->once();
     }
 
     public function test_missing_signature_returns_401(): void

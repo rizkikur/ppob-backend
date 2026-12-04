@@ -10,7 +10,7 @@ use App\Domain\Wallet\Models\Wallet;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
 use Illuminate\Contracts\Pagination\Paginator;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Builder;
 
 class AdminUserManagementService
 {
@@ -20,11 +20,11 @@ class AdminUserManagementService
     ) {}
 
     /**
-     * Get paginated mobile app users with search, tier, and status filters.
+     * Build filtered query for mobile app users (reused by UI & async export).
      *
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      */
-    public function getUsersWithMetrics(array $filters, int $perPage = 15): Paginator
+    public function buildUsersQuery(array $filters): Builder
     {
         $query = User::query()
             ->select([
@@ -70,7 +70,17 @@ class AdminUserManagementService
             $query->where('is_verified', filter_var($filters['is_verified'], FILTER_VALIDATE_BOOLEAN));
         }
 
-        return $query->latest('id')->simplePaginate($perPage)->withQueryString();
+        return $query->latest('id');
+    }
+
+    /**
+     * Get paginated mobile app users with search, tier, and status filters.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function getUsersWithMetrics(array $filters, int $perPage = 15): Paginator
+    {
+        return $this->buildUsersQuery($filters)->simplePaginate($perPage)->withQueryString();
     }
 
     /**

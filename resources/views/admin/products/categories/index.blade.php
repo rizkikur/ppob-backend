@@ -65,7 +65,7 @@
                                         Edit
                                     </button>
                                     @if($cat->products_count === 0)
-                                        <form method="POST" action="{{ route('admin.categories.destroy', $cat) }}" onsubmit="return confirm('Hapus kategori ini?')">
+                                        <form method="POST" action="{{ route('admin.categories.destroy', $cat) }}" data-admin-confirm="Hapus kategori ini?">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-500/30 text-xs">Hapus</button>

@@ -30,7 +30,9 @@
                 <a href="{{ route('admin.users.index') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"><span aria-hidden="true">◎</span>Pengguna & Agen</a>
                 <a href="{{ route('admin.products.index') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"><span aria-hidden="true">▤</span>Produk & Harga</a>
                 <a href="{{ route('admin.providers.index') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"><span aria-hidden="true">⌁</span>Supplier</a>
-                <a href="{{ route('admin.partners.index') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"><span aria-hidden="true">⇄</span>Mitra B2B</a>
+                @can('manage-partners')
+                    <a href="{{ route('admin.partners.index') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"><span aria-hidden="true">⇄</span>Mitra B2B</a>
+                @endcan
                 @if(auth('admin')->check() && (auth('admin')->user()->isSuperAdmin() || auth('admin')->user()->isFinance()))
                     <p class="px-3 pb-2 pt-5 text-xs font-semibold text-slate-500">KEUANGAN</p>
                     <a href="{{ route('admin.finance.topups.index') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"><span aria-hidden="true">＋</span>Approval Top-Up</a>

@@ -3,6 +3,7 @@
 namespace App\Domain\Transaction\Jobs;
 
 use App\Domain\Ppob\Drivers\MLinkGatewayDriver;
+use App\Domain\Ppob\Drivers\SandboxDriver;
 use App\Domain\Ppob\Services\PpobService;
 use App\Domain\Ppob\Services\ProviderErrorMappingService;
 use App\Domain\Shared\Services\OperationalAlertService;
@@ -105,10 +106,16 @@ class ProcessTransactionJob implements ShouldQueue
                 );
 
                 $requiresRequery = $lookupRef !== null && in_array($result['rc'] ?? '', ['', '003', '011'], true);
-                if ($processing->status === Transaction::STATUS_PROCESSING
-                    && $processing->provider_ref
-                    && (! $supplier?->supportsCallback() || $requiresRequery)) {
-                    CheckTransactionStatusJob::dispatch($processing)->delay(now()->addSeconds(2));
+                if ($processing->status === Transaction::STATUS_PROCESSING && $processing->provider_ref) {
+                    if ($supplier?->code === SandboxDriver::PROVIDER_CODE) {
+                        if (app(SandboxDriver::class)->simulatesCallback($processing)) {
+                            CheckTransactionStatusJob::dispatch($processing, sandboxCallback: true)
+                                ->onQueue(SandboxDriver::QUEUE)
+                                ->delay(now()->addSeconds((int) config('ppob.sandbox.callback_delay_seconds')));
+                        }
+                    } elseif (! $supplier?->supportsCallback() || $requiresRequery) {
+                        CheckTransactionStatusJob::dispatch($processing)->delay(now()->addSeconds(2));
+                    }
                 }
             } else {
                 $upstreamRc = $result['code'] ?? $result['response_code'] ?? $result['rc'] ?? null;

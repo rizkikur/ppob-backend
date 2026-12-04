@@ -9,7 +9,7 @@ Mulai dari [aturan kerja](AGENTS.md), lalu pilih referensi sesuai tugas. Untuk m
 | Wallet, top-up, dan ledger | [Skema data](DATABASE_SCHEMA.md), [konvensi](CODING_CONVENTION.md) | `routes/api/wallet.php`, `WalletService`, `TopupService` |
 | API partner dan webhook keluar | [Kontrak API](API_REFERENCE.md), [middleware](MIDDLEWARE_MAP.md) | `routes/partner.php`, domain `Partner`, `TransactionService::createForPartner` |
 | Admin, dashboard, dan live updates | [Arsitektur admin](../admin-web-architecture.md), [peta modul](MODULE_MAP.md) | `routes/admin.php`, domain `Admin`, `resources/views/admin/` |
-| Supplier, antrean, dan rekonsiliasi | [Keputusan arsitektur](ARCHITECTURE.md), [integrasi M-Link](../supplier-mlink-integration.md) | Domain `Ppob`, `config/queue.php`, `routes/console.php` |
+| Supplier, antrean, dan rekonsiliasi | [Profil QA lokal dan staging M-Link](../STAGING.md), [integrasi M-Link](../supplier-mlink-integration.md) | Domain `Ppob`, `MLinkDevSeeder`, `config/queue.php`, `routes/console.php` |
 | Pengujian klien dan data dummy | [Sandbox FillBill](../SANDBOX.md) | `SandboxSeeder`, `SandboxDriver`, `config/ppob.php` |
 | Kesiapan production dan performa | [Audit awal](PRODUCTION_REVIEW.md) | Temuan, batas verifikasi, dan langkah pengukuran |
 
