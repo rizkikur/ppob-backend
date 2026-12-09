@@ -526,7 +526,7 @@ class AdminProviderManagementService
             }
 
             // Jika driver tidak mengembalikan data getPricelist khusus, generate dari relasi routes atau mock catalog
-            if (empty($items)) {
+            if (empty($items) && ! is_a($driverClass ?? '', MLinkGatewayDriver::class, true)) {
                 $existingRoutes = $provider->supplierRoutes()->with('product.category')->get();
                 if ($existingRoutes->isNotEmpty()) {
                     foreach ($existingRoutes as $route) {
@@ -618,7 +618,7 @@ class AdminProviderManagementService
             }
         }
 
-        if (empty($rawItems)) {
+        if (empty($rawItems) && ! is_a($driverClass ?? '', MLinkGatewayDriver::class, true)) {
             $existingRoutes = $provider->supplierRoutes()->with('product.category')->get();
             if ($existingRoutes->isNotEmpty()) {
                 foreach ($existingRoutes as $route) {
@@ -713,7 +713,7 @@ class AdminProviderManagementService
                 }
             }
 
-            if (empty($items)) {
+            if (empty($items) && ! is_a($driverClass ?? '', MLinkGatewayDriver::class, true)) {
                 $existingRoutes = $provider->supplierRoutes()->with('product.category')->get();
                 foreach ($existingRoutes as $route) {
                     if (! $route->product) {

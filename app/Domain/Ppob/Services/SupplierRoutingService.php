@@ -62,8 +62,10 @@ class SupplierRoutingService
         // 3. Tentukan preferred provider (supplier utama)
         $preferredProvider = null;
         if ($preferredProviderId) {
-            $preferredProvider = $candidates->firstWhere('id', $preferredProviderId)
-                ?? Provider::where('id', $preferredProviderId)->where('is_active', true)->first();
+            $preferredProvider = $candidates->firstWhere('id', $preferredProviderId);
+            if (! $preferredProvider && ! SandboxDriver::localRoutingQa()) {
+                $preferredProvider = Provider::where('id', $preferredProviderId)->where('is_active', true)->first();
+            }
         }
 
         if (! $preferredProvider) {
@@ -165,8 +167,17 @@ class SupplierRoutingService
             })
             ->filter(fn (?Provider $provider) => $provider && $provider->is_active);
 
+        $expectedCode = null;
+        if (SandboxDriver::localRoutingQa()) {
+            $expectedCode = array_key_exists($product->sku_code, config('ppob.sandbox.products'))
+                ? SandboxDriver::PROVIDER_CODE
+                : 'mlink';
+            $providers = $providers->where('code', $expectedCode);
+        }
+
         // Jika belum ada pemetaan di product_supplier_routes, gunakan provider default produk
-        if ($providers->isEmpty() && $product->provider && $product->provider->is_active) {
+        if ($providers->isEmpty() && $product->provider?->is_active
+            && ($expectedCode === null || $product->provider->code === $expectedCode)) {
             $defaultProvider = $product->provider;
             $defaultProvider->route_cost_cents = $product->base_price_cents?->toCents();
 
@@ -228,7 +239,7 @@ class SupplierRoutingService
         }
 
         // Jika policy 'any', cari provider aktif lain di sistem yang memiliki driver kompatibel
-        if ($policy === PartnerRoutingRule::POLICY_ANY && $product->provider) {
+        if ($policy === PartnerRoutingRule::POLICY_ANY && $product->provider && ! SandboxDriver::localRoutingQa()) {
             $fallbackProviders = Provider::where('is_active', true)
                 ->where('id', '!=', $failedProvider->id)
                 ->where('driver', $product->provider->driver)

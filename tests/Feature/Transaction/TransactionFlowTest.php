@@ -4,6 +4,7 @@ namespace Tests\Feature\Transaction;
 
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
+use App\Domain\Ppob\Services\PpobService;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
 use App\Domain\Product\Models\Provider;
@@ -14,9 +15,13 @@ use App\Domain\Transaction\Services\TransactionService;
 use App\Domain\Wallet\Models\Wallet;
 use App\Domain\Wallet\Models\WalletMutation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\WorkerOptions;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use RuntimeException;
 use Tests\TestCase;
 
 class TransactionFlowTest extends TestCase
@@ -128,6 +133,128 @@ class TransactionFlowTest extends TestCase
                     ],
                 ],
             ]);
+    }
+
+    public function test_order_recovers_from_an_uncertain_queue_ack_without_a_second_payment(): void
+    {
+        $dispatcher = Bus::getFacadeRoot();
+        $firstJob = null;
+        Bus::shouldReceive('dispatch')->once()->andReturnUsing(function (ProcessTransactionJob $job) use (&$firstJob): never {
+            $firstJob = $job;
+            throw new RuntimeException('Queue acknowledgement lost');
+        });
+        Sanctum::actingAs($this->user);
+
+        $response = $this->withHeaders([
+            'Idempotency-Key' => 'IDEMP-'.Str::uuid(),
+            'X-Pin-Token' => $this->createPinToken($this->user),
+        ])->postJson('/transactions', [
+            'sku_code' => $this->product->sku_code,
+            'customer_number' => '081234567890',
+        ])->assertCreated();
+        $transactionId = $response->json('data.id');
+
+        $this->assertInstanceOf(ProcessTransactionJob::class, $firstJob);
+        $this->assertDatabaseHas('transactions', ['id' => $transactionId, 'status' => Transaction::STATUS_PENDING]);
+        $this->assertDatabaseHas('wallets', ['user_id' => $this->user->id, 'balance_cents' => 49450000]);
+        $this->assertDatabaseHas('transaction_dispatch_outbox', ['transaction_id' => $transactionId, 'queue' => 'supplier_telkomsel']);
+
+        Bus::swap($dispatcher);
+        Queue::fake([ProcessTransactionJob::class]);
+        $this->artisan('ppob:transactions:publish-outbox')->assertSuccessful();
+        Queue::assertNothingPushed();
+
+        $this->travel(61)->seconds();
+        $this->artisan('ppob:transactions:publish-outbox')->assertSuccessful();
+        $this->artisan('ppob:transactions:publish-outbox')->assertSuccessful();
+        Queue::assertPushedOn('supplier_telkomsel', ProcessTransactionJob::class);
+        Queue::assertPushedTimes(ProcessTransactionJob::class, 1);
+        $this->assertDatabaseHas('transaction_dispatch_outbox', ['transaction_id' => $transactionId, 'publish_count' => 1]);
+
+        $this->mock(PpobService::class)
+            ->shouldReceive('pay')->once()->andReturn(['status' => 'success', 'provider_ref' => 'SUPPLIER-TEST']);
+        $retriedJob = Queue::pushed(ProcessTransactionJob::class)->sole();
+        app()->call([$firstJob, 'handle']);
+        app()->call([$retriedJob, 'handle']);
+
+        $this->assertDatabaseHas('transactions', ['id' => $transactionId, 'status' => Transaction::STATUS_SUCCESS]);
+        $this->assertDatabaseMissing('transaction_dispatch_outbox', ['transaction_id' => $transactionId]);
+        $this->assertSame(1, WalletMutation::where('reference_type', WalletMutation::REF_TRANSACTION)
+            ->where('reference_id', $transactionId)->count());
+    }
+
+    public function test_order_is_republished_if_an_acknowledged_job_is_lost_before_worker_claim(): void
+    {
+        config(['queue.default' => 'database']);
+        Sanctum::actingAs($this->user);
+        $queue = 'supplier_telkomsel';
+        $transactionId = $this->withHeaders([
+            'Idempotency-Key' => 'IDEMP-'.Str::uuid(),
+            'X-Pin-Token' => $this->createPinToken($this->user),
+        ])->postJson('/transactions', [
+            'sku_code' => $this->product->sku_code,
+            'customer_number' => '081234567890',
+        ])->assertCreated()->json('data.id');
+
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertDatabaseHas('transaction_dispatch_outbox', [
+            'transaction_id' => $transactionId, 'queue' => $queue, 'publish_count' => 1,
+        ]);
+        $this->assertNotNull(DB::table('transaction_dispatch_outbox')->where('transaction_id', $transactionId)->value('published_at'));
+        $this->assertSame(1, DB::table('jobs')->where('queue', $queue)->delete());
+
+        $this->travel(4)->minutes();
+        $this->artisan('ppob:transactions:publish-outbox')->assertSuccessful();
+        $this->assertDatabaseCount('jobs', 0);
+
+        $this->travel(61)->seconds();
+        $this->artisan('ppob:transactions:publish-outbox')->assertSuccessful();
+        $this->artisan('ppob:transactions:publish-outbox')->assertSuccessful();
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertDatabaseHas('jobs', ['queue' => $queue]);
+        $this->assertDatabaseHas('transaction_dispatch_outbox', ['transaction_id' => $transactionId, 'publish_count' => 2]);
+
+        Bus::dispatch((new ProcessTransactionJob(Transaction::findOrFail($transactionId)))->onQueue($queue));
+        $this->mock(PpobService::class)->shouldReceive('pay')->once()
+            ->andReturnUsing(function () use ($transactionId): array {
+                $this->assertDatabaseHas('transactions', ['id' => $transactionId, 'status' => Transaction::STATUS_PROCESSING]);
+                $this->assertDatabaseMissing('transaction_dispatch_outbox', ['transaction_id' => $transactionId]);
+
+                return ['status' => 'success', 'provider_ref' => 'SUPPLIER-RECOVERED'];
+            });
+
+        $worker = app('queue.worker');
+        $worker->runNextJob('database', $queue, new WorkerOptions(sleep: 0));
+        $worker->runNextJob('database', $queue, new WorkerOptions(sleep: 0));
+
+        $this->assertDatabaseHas('transactions', ['id' => $transactionId, 'status' => Transaction::STATUS_SUCCESS]);
+        $this->assertDatabaseHas('wallets', ['user_id' => $this->user->id, 'balance_cents' => 49450000]);
+        $this->assertSame(1, WalletMutation::where('reference_type', WalletMutation::REF_TRANSACTION)
+            ->where('reference_id', $transactionId)->count());
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+    }
+
+    public function test_order_rollback_also_rolls_back_debit_and_dispatch_outbox(): void
+    {
+        Queue::fake();
+
+        try {
+            DB::transaction(function () {
+                $transaction = app(TransactionService::class)->create($this->user, $this->product, '081234567890');
+                $this->assertDatabaseHas('transaction_dispatch_outbox', ['transaction_id' => $transaction->id]);
+                Queue::assertNothingPushed();
+                throw new RuntimeException('Rollback order');
+            });
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Rollback order', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('transactions', 0);
+        $this->assertDatabaseCount('wallet_mutations', 0);
+        $this->assertDatabaseCount('transaction_dispatch_outbox', 0);
+        $this->assertDatabaseHas('wallets', ['user_id' => $this->user->id, 'balance_cents' => 50000000]);
+        Queue::assertNothingPushed();
     }
 
     public function test_list_transactions_history_with_status_filter(): void
@@ -316,4 +443,3 @@ class TransactionFlowTest extends TestCase
         $this->assertDatabaseCount('wallet_mutations', 0);
     }
 }
-

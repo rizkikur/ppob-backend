@@ -5,9 +5,11 @@ namespace App\Domain\Admin\Http\Controllers\Dashboard;
 use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Services\AdminDashboardService;
+use App\Domain\Admin\Services\RuntimeHealthService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -38,6 +40,13 @@ class AdminDashboardController extends Controller
             'providers' => $providers,
             'chartData' => $chartData,
         ]);
+    }
+
+    public function runtimeHealth(Request $request, RuntimeHealthService $health): Response
+    {
+        return response()->view($this->adminView('admin.dashboard._runtime_health'), [
+            'health' => $health->snapshot((int) $request->server('SERVER_PORT')),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     /**

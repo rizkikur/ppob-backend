@@ -2,16 +2,18 @@
 
 ## Dua profil QA lokal
 
-| Profil | Database PostgreSQL lokal | Supplier dan kode | Katalog dan antrean |
+| Profil | Port Laravel | Database PostgreSQL | Supplier |
 | --- | --- | --- | --- |
-| M-Link Dev | `fillbill_mlink_dev` | M-Link Dev (`mlink`) | `TSEL5K` → `TS5L3` dan `TSEL10K` → `TS10L3`. Antrean `supplier_mlink`. |
-| Development | `fillbill_qa` | Development (`fillbill_sandbox`) | Delapan SKU sandbox untuk Flutter, klien dan uji beban. Antrean `supplier_sandbox`. |
+| QA Routing | `8000` | `fillbill_routing_qa` | M-Link Dev (`mlink`) dan Development (`fillbill_sandbox`) |
+| Development | `8001` | `fillbill_qa` | Development (`fillbill_sandbox`) untuk Flutter, mockup klien, dan uji beban |
 
-Keduanya memakai cluster QA di loopback `127.0.0.1:55439` pada laptop pengujian. PHPUnit PostgreSQL memakai `fillbill_qa_test`. SQLite tetap menjadi standar suite cepat. Siapkan proses Laravel dan worker dengan database yang sama untuk profil yang dipilih. Gunakan port aplikasi berbeda jika keduanya berjalan bersamaan.
+Kedua profil memakai cluster PostgreSQL di `127.0.0.1:55439`. Siapkan Laravel dan worker dengan database yang sama untuk tiap profil. Instance lama di port `8002` sudah dipensiunkan. Database `fillbill_mlink_dev` dan file lama `database/database.sqlite` disimpan sebagai arsip. PHPUnit PostgreSQL memakai `fillbill_qa_test`, sedangkan suite cepat memakai SQLite in-memory.
 
-- **M-Link Dev:** set `PPOB_SANDBOX_ENABLED=false`. Atur `PPOB_MLINK_API_URL`, `PPOB_MLINK_CLIENT_ID`, `PPOB_MLINK_PASSWORD`, `PPOB_MLINK_SECRET_KEY`, serta `PPOB_MLINK_CA_BUNDLE` bila diperlukan, di konfigurasi privat profil ini. Jalankan migrasi lalu `php artisan db:seed --class=MLinkDevSeeder --no-interaction`. Seeder memakai endpoint HTTPS dev yang terdokumentasi dan menolak database yang berisi supplier atau produk lain. Uji koneksi dengan `php artisan ppob:test-mlink --live --scenario=balance --no-interaction`, yang menjalankan cek saldo dan katalog. Gunakan nomor QA pada panduan integrasi untuk pembelian.
-- **Development:** set `PPOB_SANDBOX_ENABLED=true`. Jalankan migrasi lalu `php artisan db:seed --class=SandboxSeeder --no-interaction`. Gunakan alur dan nomor simulasi di [panduan sandbox](SANDBOX.md). Arahkan Flutter dan klien mockup ke URL Laravel Development, serta gunakan profil ini untuk uji beban.
-- Untuk data awal lokal, `UserDemoSeeder` dan `AdminSeeder` menyediakan akun dan saldo dummy pada database QA. Jalankan `php artisan ppob:partitions:ensure --no-interaction` saat menyiapkan PostgreSQL. Kredensial demo hanya untuk instance lokal.
+- **QA Routing:** gunakan `APP_ENV=local`, `PPOB_LOCAL_ROUTING_QA=true`, dan `PPOB_SANDBOX_ENABLED=false`. Isi pengaturan `PPOB_MLINK_*` dari konfigurasi privat M-Link Dev. Jalankan migrasi lalu `php artisan db:seed --no-interaction`. Seeder menyiapkan kedua supplier. Pilih `TSEL5K` atau `TSEL10K` untuk M-Link Dev dan SKU sandbox untuk Development. Masing-masing berjalan melalui `supplier_mlink` atau `supplier_sandbox` tanpa failover antar-supplier. Gunakan [nomor QA M-Link](supplier-mlink-integration.md) untuk pembelian dev.
+- **Development:** gunakan `PPOB_SANDBOX_ENABLED=true` dan `PPOB_LOCAL_ROUTING_QA=false`. Jalankan migrasi lalu `php artisan db:seed --class=SandboxSeeder --no-interaction`. Arahkan Flutter dan klien mockup ke API port `8001`. Gunakan [nomor simulasi](SANDBOX.md) untuk pengujian.
+- Jalankan `php artisan ppob:partitions:ensure --no-interaction` untuk menyiapkan partisi PostgreSQL. Untuk akun dan saldo dummy pada database lokal baru, jalankan `AdminSeeder` lalu `UserDemoSeeder`.
+
+Saat rilis, siapkan deployment production dengan M-Link Production dan deployment sandbox klien dengan Development. Keduanya memakai URL HTTPS, database, cache, worker, serta kredensial sendiri. Matikan `PPOB_LOCAL_ROUTING_QA` pada kedua deployment.
 
 ## Staging integrasi M-Link dev
 

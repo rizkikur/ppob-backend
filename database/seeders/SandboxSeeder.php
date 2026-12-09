@@ -19,7 +19,10 @@ class SandboxSeeder extends Seeder
             throw new RuntimeException('FillBill Sandbox requires PPOB_SANDBOX_ENABLED in a non-production environment.');
         }
 
-        if (Provider::where('code', '!=', SandboxDriver::PROVIDER_CODE)->exists()) {
+        $providerCodes = SandboxDriver::localRoutingQa()
+            ? [SandboxDriver::PROVIDER_CODE, 'mlink']
+            : [SandboxDriver::PROVIDER_CODE];
+        if (Provider::whereNotIn('code', $providerCodes)->exists()) {
             throw new RuntimeException('Use a separate database for FillBill Sandbox.');
         }
 

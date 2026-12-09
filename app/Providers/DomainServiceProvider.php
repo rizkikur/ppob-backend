@@ -24,9 +24,11 @@ use App\Domain\Shared\Services\OperationalAlertService;
 use App\Domain\Transaction\Commands\AggregateDailyTransactionMetricsCommand;
 use App\Domain\Transaction\Commands\CleanupIdempotencyKeysCommand;
 use App\Domain\Transaction\Commands\EnsureTransactionPartitionsCommand;
+use App\Domain\Transaction\Commands\PublishTransactionOutboxCommand;
 use App\Domain\Transaction\Commands\ReconcileStaleTransactionsCommand;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Observers\TransactionObserver;
+use App\Domain\Transaction\Services\TransactionDispatchOutbox;
 use App\Domain\Transaction\Services\TransactionEventStreamer;
 use App\Domain\Transaction\Services\TransactionMetricService;
 use App\Domain\Transaction\Services\TransactionService;
@@ -34,7 +36,9 @@ use App\Domain\Wallet\Drivers\FakeGatewayDriver;
 use App\Domain\Wallet\Drivers\MidtransGatewayDriver;
 use App\Domain\Wallet\Services\TopupService;
 use App\Domain\Wallet\Services\WalletService;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
+use Throwable;
 
 /**
  * DomainServiceProvider — pendaftaran semua binding interface → implementasi.
@@ -102,9 +106,26 @@ class DomainServiceProvider extends ServiceProvider
                 CleanupExportsCommand::class,
                 TestOperationalAlertCommand::class,
                 ReconcileStaleTransactionsCommand::class,
+                PublishTransactionOutboxCommand::class,
                 TestMLinkSupplierCommand::class,
                 PruneApiTrafficLogsCommand::class,
             ]);
+
+            if ($this->app->environment('local')) {
+                $nextOutboxCheck = 0;
+                Queue::looping(static function () use (&$nextOutboxCheck): void {
+                    if (time() < $nextOutboxCheck) {
+                        return;
+                    }
+
+                    $nextOutboxCheck = time() + 15;
+                    try {
+                        app(TransactionDispatchOutbox::class)->publishDue(25);
+                    } catch (Throwable $exception) {
+                        report($exception);
+                    }
+                });
+            }
         }
     }
 }

@@ -5,7 +5,6 @@ namespace App\Domain\Auth\Drivers;
 use App\Domain\Auth\Contracts\OtpDriverInterface;
 use App\Domain\Auth\Exceptions\OtpDeliveryException;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Driver OTP via Fonnte WhatsApp API.
@@ -47,35 +46,22 @@ class FonnteOtpDriver implements OtpDriverInterface
             ]);
 
             if (! $response->successful()) {
-                Log::warning('Fonnte OTP send failed', [
-                    'phone' => $phone,
-                    'status' => $response->status(),
-                    'body' => $response->body(),
-                ]);
-
-                throw new OtpDeliveryException;
+                throw new OtpDeliveryException(reason: 'http_error', providerStatus: $response->status());
             }
 
             $data = $response->json();
 
             // Fonnte mengembalikan status=true jika berhasil
             if (! isset($data['status']) || $data['status'] !== true) {
-                Log::warning('Fonnte OTP response not success', [
-                    'phone' => $phone,
-                    'response' => $data,
-                ]);
-
-                throw new OtpDeliveryException;
+                throw new OtpDeliveryException(reason: 'provider_rejected', providerStatus: $response->status());
             }
         } catch (OtpDeliveryException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            Log::error('Fonnte OTP send exception', [
-                'phone' => $phone,
-                'message' => $e->getMessage(),
-            ]);
-
-            throw new OtpDeliveryException('Gagal terhubung ke layanan pengiriman OTP.');
+            throw new OtpDeliveryException(
+                'Gagal terhubung ke layanan pengiriman OTP.',
+                reason: 'transport_error',
+            );
         }
     }
 }

@@ -101,6 +101,53 @@
         </a>
     </section>
 
+    <section aria-labelledby="runtime-health-title"
+             data-url="{{ route('admin.v2.dashboard.runtime_health') }}"
+             x-data="{
+                 loading: true,
+                 error: '',
+                 content: '',
+                 timer: null,
+                 init() {
+                     this.refresh();
+                     this.timer = setInterval(() => {
+                         if (!document.hidden && !this.loading) this.refresh();
+                     }, 15000);
+                 },
+                 destroy() {
+                     clearInterval(this.timer);
+                 },
+                 async refresh() {
+                     this.loading = true;
+                     this.error = '';
+                     try {
+                         const response = await fetch(this.$el.dataset.url, {
+                             headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                         });
+                         if (!response.ok || response.redirected) throw new Error();
+                         this.content = await response.text();
+                     } catch {
+                         this.error = 'Runtime Health gagal dimuat. Coba muat ulang.';
+                     } finally {
+                         this.loading = false;
+                     }
+                 }
+             }"
+             :aria-busy="loading"
+             class="bg-surface-card border border-outline-variant rounded-lg overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant">
+            <h2 id="runtime-health-title" class="font-headline text-headline-md text-on-surface">Runtime Health</h2>
+            <button type="button" @click="refresh()" :disabled="loading"
+                    class="inline-flex min-h-9 items-center gap-gutter-xs rounded-md border border-outline px-gutter-md font-label text-label-sm text-on-surface hover:bg-surface-container disabled:opacity-60">
+                <span aria-hidden="true" class="material-symbols-outlined text-title-sm">refresh</span>
+                Muat ulang
+            </button>
+        </div>
+        <p x-show="loading && !content" role="status" class="p-gutter-xl font-label text-label-sm text-on-surface-variant">Mengukur proses Laravel dan membaca antrean…</p>
+        <p x-show="error" x-cloak x-text="error" role="alert" class="px-gutter-xl py-gutter-md font-label text-label-sm text-error"></p>
+        <div x-html="content"></div>
+    </section>
+
     {{-- Analytics Row: 7-Day Volume Chart & Top Services Breakdown --}}
     <section aria-label="Grafik dan Distribusi Layanan" class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg items-stretch">
         {{-- 7-Day Volume Chart --}}

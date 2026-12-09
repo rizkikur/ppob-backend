@@ -12,6 +12,7 @@ use App\Domain\Ppob\Services\ProviderErrorMappingService;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Product\Models\ProviderErrorMapping;
 use App\Domain\Product\Models\ProviderProduct;
+use App\Domain\Shared\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -282,11 +283,21 @@ class AdminProviderController extends Controller
         /** @var Admin $admin */
         $admin = auth('admin')->user();
 
-        $result = $this->providerService->importSelectedUpstreamProducts(
-            provider: $provider,
-            selectedSkus: $validated['selected_skus'],
-            admin: $admin
-        );
+        try {
+            $result = $this->providerService->importSelectedUpstreamProducts(
+                provider: $provider,
+                selectedSkus: $validated['selected_skus'],
+                admin: $admin
+            );
+        } catch (BusinessException $exception) {
+            if ($request->ajax() || $request->wantsJson()) {
+                throw $exception;
+            }
+
+            return redirect()
+                ->route('admin.providers.show', ['provider' => $provider, 'tab' => 'products'])
+                ->withErrors(['catalog' => $exception->getMessage()]);
+        }
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([

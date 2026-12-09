@@ -76,7 +76,7 @@ class AuthService
         });
 
         // Kirim OTP registrasi
-        $this->otpService->send($user->phone, 'register');
+        $this->otpService->send($user->phone, 'register', $user->name);
 
         return $user;
     }
@@ -119,30 +119,11 @@ class AuthService
     {
         $user = $this->findUserByPhone($phone);
 
-        if (! $user && app()->environment('local', 'testing')) {
-            $user = User::create([
-                'phone' => $phone,
-                'name' => 'Tester User',
-                'pin_hash' => \Illuminate\Support\Facades\Hash::make('123456'),
-                'is_active' => true,
-                'is_verified' => true,
-            ]);
-            try {
-                app(\App\Domain\Wallet\Services\WalletService::class)->credit(
-                    $user,
-                    \App\Domain\Shared\ValueObjects\Money::fromCents(100000000),
-                    \App\Domain\Wallet\Models\WalletMutation::REF_TOPUP,
-                    null,
-                    'Deposit Saldo Tester'
-                );
-            } catch (\Throwable) {}
-        }
-
         if (! $user || ! $user->is_active || ! $user->is_verified) {
             throw new UserNotFoundException('Akun tidak ditemukan atau belum diverifikasi.');
         }
 
-        $this->otpService->send($phone, 'login');
+        $this->otpService->send($phone, 'login', $user->name);
     }
 
     /**
@@ -158,19 +139,8 @@ class AuthService
 
         $user = $this->findUserByPhone($phone);
 
-        // Auto-create user demo di local/testing jika belum terdaftar
-        if (! $user && app()->environment('local', 'testing')) {
-            $user = User::create([
-                'phone' => $phone,
-                'name' => 'Demo User',
-                'pin_hash' => \Illuminate\Support\Facades\Hash::make('123456'),
-                'is_active' => true,
-                'is_verified' => true,
-            ]);
-        }
-
-        if (! $user) {
-            throw new UserNotFoundException('Nomor telepon belum terdaftar.');
+        if (! $user || ! $user->is_verified) {
+            throw new UserNotFoundException('Nomor telepon belum terdaftar atau belum diverifikasi.');
         }
 
         if (! $user->is_active) {

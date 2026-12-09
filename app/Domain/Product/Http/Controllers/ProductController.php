@@ -103,7 +103,13 @@ class ProductController extends ApiController
         }
 
         $sandbox = SandboxDriver::enabled();
-        $provider = Provider::where('code', $sandbox ? SandboxDriver::PROVIDER_CODE : $providerCode)
+        $qaRouting = SandboxDriver::localRoutingQa();
+        $supplierCode = match (true) {
+            $qaRouting => 'mlink',
+            $sandbox => SandboxDriver::PROVIDER_CODE,
+            default => $providerCode,
+        };
+        $provider = Provider::where('code', $supplierCode)
             ->where('is_active', true)
             ->first();
 
@@ -121,7 +127,7 @@ class ProductController extends ApiController
         $products = Product::with($this->pricingService->catalogRelations($user))
             ->active()
             ->where('provider_id', $provider->id)
-            ->when($sandbox, fn ($query) => $query->whereHas('operator', fn ($operator) => $operator->where('code', strtoupper($providerCode))))
+            ->when($sandbox || $qaRouting, fn ($query) => $query->whereHas('operator', fn ($operator) => $operator->where('code', strtoupper($providerCode))))
             ->where('product_type', Product::TYPE_PREPAID)
             ->when($categoryCode, function ($q, $cat) {
                 $q->whereHas('category', fn ($c) => $c->where('code', $cat));

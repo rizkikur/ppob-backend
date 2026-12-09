@@ -110,7 +110,7 @@ $safeReqId = ReferenceGenerator::ensureValid($longUuid); // Otomatis dipotong ja
 ## 5. Lokasi Log & Pemantauan Request
 
 Metadata HTTP request dan respons M-Link dicatat pada channel log aplikasi:
-📁 **`storage/logs/laravel.log`**
+📁 **`storage/logs/laravel-YYYY-MM-DD.log`**
 
 Informasi yang dicatat meliputi:
 - **Action**: `Balance`, `ProductInquiry`, `TopupRequest`, `PLNPrepaidQuery`, `PLNPrepaidTopup`, `eWalletQuery`, `eWalletPayment`, `CekStatus`
@@ -121,7 +121,9 @@ Informasi yang dicatat meliputi:
 
 Contoh pencarian log di terminal:
 ```powershell
-Get-Content storage/logs/laravel.log -Tail 50
+$log = Get-ChildItem storage/logs -Filter 'laravel-*.log' |
+  Sort-Object Name -Descending | Select-Object -First 1
+if ($log) { Get-Content -LiteralPath $log.FullName -Tail 50 }
 ```
 
 ---

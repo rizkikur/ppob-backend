@@ -17,6 +17,7 @@ return [
 
     'sandbox' => [
         'enabled' => (bool) env('PPOB_SANDBOX_ENABLED', false),
+        'local_routing_qa' => (bool) env('PPOB_LOCAL_ROUTING_QA', false),
         'callback_delay_seconds' => 10,
         'destinations' => [
             'TELKOMSEL' => ['success' => '081380312000', 'failed' => '081380312001', 'pending' => '081380312004', 'callback_failed' => '081380312005', 'callback_success' => '081380312003'],
@@ -48,6 +49,7 @@ return [
     */
     'otp' => [
         'driver' => env('OTP_DRIVER', 'fonnte'),
+        'log_local_codes' => (bool) env('OTP_LOG_LOCAL_CODES', false),
 
         'fonnte' => [
             'token' => env('FONNTE_TOKEN'),

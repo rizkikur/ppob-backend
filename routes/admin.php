@@ -265,6 +265,7 @@ $adminRoute->group(function () {
         Route::prefix('v2')->name('v2.')->group(function () {
             Route::get('/', fn () => redirect()->route('admin.v2.dashboard'))->name('index');
             Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+            Route::get('/dashboard/runtime-health', [AdminDashboardController::class, 'runtimeHealth'])->name('dashboard.runtime_health');
 
             // Unified Async CSV Export Routes (V2)
             Route::prefix('exports')->name('exports.')->group(function () {

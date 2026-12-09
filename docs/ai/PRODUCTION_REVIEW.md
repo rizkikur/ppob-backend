@@ -49,7 +49,7 @@ Dua proses PHP terpisah diuji pada PostgreSQL 16.3 lokal yang baru dimigrasikan.
 
 ## Cek rilis di staging
 
-QA lokal memiliki dua profil PostgreSQL terisolasi. `fillbill_mlink_dev` memakai satu supplier M-Link Dev dan dua SKU pulsa, sedangkan `fillbill_qa` memakai satu supplier Development dan delapan SKU simulasi. Jalankan Flutter, mockup klien, dan pengujian beban pada Development. PHPUnit PostgreSQL memakai `fillbill_qa_test`. [Panduan profil QA](../STAGING.md#dua-profil-qa-lokal)
+QA Routing lokal di port `8000` memakai `fillbill_routing_qa` dengan dua SKU pulsa untuk M-Link Dev dan delapan SKU simulasi untuk Development. Port `8001` memakai `fillbill_qa` khusus Development untuk Flutter, mockup klien, dan uji beban. Port `8002` dipensiunkan dan `fillbill_mlink_dev` disimpan sebagai arsip. PHPUnit PostgreSQL memakai `fillbill_qa_test`. [Panduan profil QA](../STAGING.md#dua-profil-qa-lokal)
 
 Cek langsung M-Link Dev dari laptop meluluskan `Balance` dan `ProductInquiry`. Upstream mengembalikan 243 produk. Satu pembelian QA langsung lewat driver untuk `TS10L3` menghasilkan `success`, RC `000`, dan nomor seri. Pemeriksaan ini mengonfirmasi koneksi dan respons supplier. Pengujian melalui API FillBill, worker, ledger, dan callback masuk merupakan verifikasi terpisah.
 

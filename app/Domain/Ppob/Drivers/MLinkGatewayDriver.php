@@ -13,6 +13,7 @@ use App\Domain\Transaction\Jobs\CheckTransactionStatusJob;
 use App\Domain\Transaction\Models\Transaction;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -28,6 +29,8 @@ use Illuminate\Support\Facades\Log;
  */
 class MLinkGatewayDriver implements PpobProviderInterface
 {
+    public const DEV_ENDPOINT = 'https://api.m-link.id:7771/json';
+
     private static ?array $mockInquiryResult = null;
 
     private static ?array $mockPayResult = null;
@@ -150,6 +153,10 @@ class MLinkGatewayDriver implements PpobProviderInterface
         }
 
         $config = $this->resolveConfig($provider);
+        if (SandboxDriver::localRoutingQa() && $config['api_url'] !== self::DEV_ENDPOINT) {
+            throw BusinessException::providerUnavailable('M-Link Dev');
+        }
+
         $reqId = $this->ensureValidReqId($reqId);
         $reqDate = Carbon::now('Asia/Jakarta')->format('Y-m-d H:i:s');
 
@@ -271,6 +278,18 @@ class MLinkGatewayDriver implements PpobProviderInterface
                 $transactionId
             );
 
+            if ($action === 'ProductInquiry') {
+                if (! $e instanceof ConnectionException) {
+                    throw BusinessException::providerError('M-Link', 'permintaan katalog gagal diproses');
+                }
+
+                throw new BusinessException(
+                    'PROVIDER_UNAVAILABLE',
+                    'Katalog M-Link gagal dimuat karena koneksi ke gateway gagal. Coba lagi setelah koneksi tersedia.',
+                    503
+                );
+            }
+
             return [
                 'header' => ['req_id' => $reqId, 'ref_id' => ''],
                 'body' => [
@@ -295,7 +314,16 @@ class MLinkGatewayDriver implements PpobProviderInterface
         }
 
         $res = $this->sendRequest('ProductInquiry', [], null, $provider);
-        $products = $res['body']['data']['product'] ?? [];
+        $body = $res['body'] ?? [];
+        $rc = (string) ($body['rc'] ?? '');
+        $products = $body['data']['product'] ?? null;
+        if (($rc !== '' && $rc !== '000') || strtoupper((string) ($body['status'] ?? '')) === 'FAILED') {
+            throw BusinessException::providerError('M-Link', 'permintaan katalog ditolak atau gagal diproses');
+        }
+
+        if (! is_array($products)) {
+            throw BusinessException::providerError('M-Link', 'respons katalog tidak valid');
+        }
 
         $items = [];
         foreach ($products as $p) {
@@ -351,7 +379,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
     /**
      * Inquiry tagihan / akun (E-Wallet & PLN).
      */
-    public function inquiry(string $customerNumber, string $productCode): array
+    public function inquiry(string $customerNumber, string $productCode, ?Provider $provider = null): array
     {
         if (self::$mockInquiryResult !== null) {
             return self::$mockInquiryResult;
@@ -364,7 +392,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
             $res = $this->sendRequest('PLNPrepaidQuery', [
                 'product_id' => $productCode,
                 'cust_id' => $customerNumber,
-            ]);
+            ], provider: $provider);
 
             $body = $res['body'] ?? [];
             $rc = $body['rc'] ?? '000';
@@ -391,7 +419,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
             $res = $this->sendRequest('eWalletQuery', [
                 'product_id' => $productCode,
                 'cust_id' => $customerNumber,
-            ]);
+            ], provider: $provider);
 
             $body = $res['body'] ?? [];
             $rc = (string) ($body['rc'] ?? '');

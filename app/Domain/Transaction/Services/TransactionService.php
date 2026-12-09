@@ -13,7 +13,6 @@ use App\Domain\Product\Services\ProductPricingService;
 use App\Domain\Promo\Services\PromoService;
 use App\Domain\Shared\Exceptions\BusinessException;
 use App\Domain\Shared\ValueObjects\Money;
-use App\Domain\Transaction\Jobs\ProcessTransactionJob;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
@@ -165,8 +164,7 @@ class TransactionService
 
             $this->walletService->debit($user, $payablePrice, WalletMutation::REF_TRANSACTION, $transaction->id, "Pembelian {$product->name}");
 
-            // Dispatch job async ke queue provider yang di-resolve (ADR-002 & ADR-004)
-            ProcessTransactionJob::dispatch($transaction)->onQueue($resolvedRoute->queueName)->afterCommit();
+            app(TransactionDispatchOutbox::class)->record($transaction, $resolvedRoute->queueName);
 
             return $transaction;
         });
@@ -257,7 +255,7 @@ class TransactionService
             );
 
             // Dispatch job async ke queue provider yang di-resolve (ADR-002 & ADR-004)
-            ProcessTransactionJob::dispatch($transaction)->onQueue($resolvedRoute->queueName)->afterCommit();
+            app(TransactionDispatchOutbox::class)->record($transaction, $resolvedRoute->queueName);
 
             return $transaction;
         });
@@ -307,6 +305,7 @@ class TransactionService
                 'status' => Transaction::STATUS_PROCESSING,
                 'provider_ref' => $locked->provider_ref ?? $providerRef,
             ]);
+            app(TransactionDispatchOutbox::class)->acknowledgeWorkerClaim((int) $locked->getKey());
 
             return true;
         });

@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Ppob\Drivers\MLinkGatewayDriver;
+use App\Domain\Ppob\Drivers\SandboxDriver;
 use App\Domain\Product\Models\Operator;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
@@ -14,16 +16,19 @@ class MLinkDevSeeder extends Seeder
 {
     public function run(): void
     {
-        $url = parse_url((string) config('ppob.providers.mlink.api_url')) ?: [];
         if (! app()->environment('local', 'testing', 'staging') || config('ppob.sandbox.enabled')
-            || ($url['scheme'] ?? null) !== 'https'
-            || ($url['host'] ?? null) !== 'api.m-link.id'
-            || ($url['port'] ?? null) !== 7771
-            || ($url['path'] ?? null) !== '/json') {
+            || config('ppob.providers.mlink.api_url') !== MLinkGatewayDriver::DEV_ENDPOINT) {
             throw new RuntimeException('M-Link Dev requires the dedicated HTTPS development endpoint with sandbox mode disabled.');
         }
 
-        if (Provider::where('code', '!=', 'mlink')->exists() || Product::whereNotIn('sku_code', ['TSEL5K', 'TSEL10K'])->exists()) {
+        $providerCodes = ['mlink'];
+        $skuCodes = ['TSEL5K', 'TSEL10K', 'PLN20', 'DNAPOPEN'];
+        if (SandboxDriver::localRoutingQa()) {
+            $providerCodes[] = SandboxDriver::PROVIDER_CODE;
+            $skuCodes = array_merge($skuCodes, array_keys(config('ppob.sandbox.products')));
+        }
+
+        if (Provider::whereNotIn('code', $providerCodes)->exists() || Product::whereNotIn('sku_code', $skuCodes)->exists()) {
             throw new RuntimeException('Use a separate database for the M-Link Dev catalog.');
         }
 

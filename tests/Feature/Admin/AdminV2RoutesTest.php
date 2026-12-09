@@ -7,6 +7,7 @@ use App\Domain\Admin\Models\Admin;
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
 use App\Domain\Ppob\Drivers\MLinkGatewayDriver;
+use App\Domain\Ppob\Models\ProductSupplierRoute;
 use App\Domain\Ppob\Services\CircuitBreakerService;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
@@ -17,13 +18,78 @@ use App\Domain\Wallet\Models\TopupRequest;
 use App\Domain\Wallet\Models\Wallet;
 use App\Domain\Wallet\Models\WalletMutation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
 class AdminV2RoutesTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_mlink_connection_failure_reaches_vendor_preview_and_import(): void
+    {
+        $provider = Provider::create([
+            'name' => 'M-Link Dev',
+            'code' => 'mlink',
+            'driver' => 'MLinkGatewayDriver',
+            'config' => ['api_url' => MLinkGatewayDriver::DEV_ENDPOINT],
+        ]);
+        Http::fake([MLinkGatewayDriver::DEV_ENDPOINT => Http::failedConnection()]);
+        $this->actingAs($this->createSuperAdmin(), 'admin')->withSession(['admin_2fa_verified' => true]);
+
+        foreach (['admin.providers', 'admin.v2.providers'] as $prefix) {
+            $this->getJson(route($prefix.'.products.preview', $provider))
+                ->assertStatus(503)
+                ->assertJsonPath('error_code', 'PROVIDER_UNAVAILABLE')
+                ->assertJsonMissingPath('data.products');
+
+            $this->postJson(route($prefix.'.products.import_selected', $provider), ['selected_skus' => ['tsel5k']])
+                ->assertStatus(503)
+                ->assertJsonPath('error_code', 'PROVIDER_UNAVAILABLE');
+        }
+
+        $this->post(route('admin.v2.providers.products.import_selected', $provider), ['selected_skus' => ['tsel5k']])
+            ->assertRedirect(route('admin.v2.providers.show', ['provider' => $provider, 'tab' => 'products']))
+            ->assertSessionHasErrors('catalog');
+
+        $this->assertDatabaseMissing('provider_products', ['provider_id' => $provider->id]);
+    }
+
+    public function test_mlink_preview_distinguishes_empty_catalog_from_gateway_rejection(): void
+    {
+        $provider = Provider::create([
+            'name' => 'M-Link Dev',
+            'code' => 'mlink',
+            'driver' => 'MLinkGatewayDriver',
+            'config' => ['api_url' => MLinkGatewayDriver::DEV_ENDPOINT],
+        ]);
+        $category = ProductCategory::create(['name' => 'Pulsa', 'code' => 'PULSA']);
+        $product = Product::create([
+            'name' => 'Pulsa 5K', 'sku_code' => 'TSEL5K', 'product_type' => Product::TYPE_PREPAID,
+            'category_id' => $category->id, 'provider_id' => $provider->id,
+            'base_price_cents' => Money::fromCents(500000),
+        ]);
+        ProductSupplierRoute::create(['provider_id' => $provider->id, 'product_id' => $product->id]);
+        Http::fakeSequence(MLinkGatewayDriver::DEV_ENDPOINT)
+            ->push(['body' => ['rc' => '000', 'status' => 'SUCCESS', 'data' => ['product' => []]]])
+            ->push(['body' => ['rc' => '000', 'status' => 'SUCCESS', 'data' => ['product' => []]]])
+            ->push(['body' => ['rc' => '009', 'status' => 'FAILED', 'message' => 'Gateway detail']]);
+        $this->actingAs($this->createSuperAdmin(), 'admin')->withSession(['admin_2fa_verified' => true]);
+
+        $this->getJson(route('admin.v2.providers.products.preview', $provider))
+            ->assertOk()
+            ->assertJsonPath('data.summary.total_upstream', 0);
+        $this->postJson(route('admin.v2.providers.products.import_selected', $provider), ['selected_skus' => ['tsel5k']])
+            ->assertOk()
+            ->assertJsonPath('imported', 0);
+        $this->getJson(route('admin.v2.providers.products.preview', $provider))
+            ->assertStatus(502)
+            ->assertJsonPath('error_code', 'PROVIDER_ERROR')
+            ->assertDontSee('Gateway detail');
+        $this->assertDatabaseMissing('provider_products', ['provider_id' => $provider->id]);
+    }
 
     public function test_v2_supplier_creation_stays_in_v2_and_starts_inactive(): void
     {
@@ -147,9 +213,49 @@ class AdminV2RoutesTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Ringkasan Operasional')
+            ->assertSee('Runtime Health')
             ->assertSee('Volume Transaksi 7 Hari Terakhir')
             ->assertSee('Layanan Teratas')
             ->assertSee('Transaksi Terbaru');
+    }
+
+    public function test_v2_runtime_health_reports_queue_counts_and_separates_configured_workers(): void
+    {
+        config(['queue.default' => 'database']);
+        $url = route('admin.v2.dashboard.runtime_health');
+        $this->get($url)->assertRedirect(route('admin.login'));
+
+        Provider::create([
+            'name' => 'M-Link Dev', 'code' => 'mlink', 'driver' => 'MLinkGatewayDriver',
+            'queue_name' => 'supplier_mlink', 'max_workers' => 5, 'is_active' => true,
+        ]);
+        Provider::create([
+            'name' => 'Development', 'code' => 'fillbill_sandbox', 'driver' => 'SandboxDriver',
+            'queue_name' => 'supplier_sandbox', 'max_workers' => 7, 'is_active' => false,
+        ]);
+        DB::table('jobs')->insert([
+            'queue' => 'supplier_mlink', 'payload' => '{}', 'attempts' => 0,
+            'available_at' => now()->subMinute()->timestamp, 'created_at' => now()->subMinute()->timestamp,
+        ]);
+        DB::table('failed_jobs')->insert([
+            'uuid' => fake()->uuid(), 'connection' => 'database', 'queue' => 'supplier_mlink',
+            'payload' => '{}', 'exception' => 'Test', 'failed_at' => now()->subHour(),
+        ]);
+
+        $response = $this->actingAs($this->createSuperAdmin(), 'admin')
+            ->withSession(['admin_2fa_verified' => true])
+            ->get($url);
+
+        $response->assertOk()
+            ->assertSee('Worker yang melayani supplier')
+            ->assertSee('Max Workers')
+            ->assertSee('supplier_mlink');
+        $health = $response->viewData('health');
+        $this->assertNull($health['workerCount']);
+        $this->assertNull($health['supplierWorkerCount']);
+        $this->assertSame(5, $health['configuredMaxWorkers']);
+        $this->assertEquals(1, $health['suppliers']->firstWhere('queue', 'supplier_mlink')['pending']);
+        $this->assertEquals(1, $health['suppliers']->firstWhere('queue', 'supplier_mlink')['failed']);
     }
 
     public function test_v2_promo_placeholder_renders_coming_soon(): void
@@ -162,6 +268,56 @@ class AdminV2RoutesTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Promo & Cashback');
+    }
+
+    public function test_queue_audit_records_backlog_and_outbox_once_until_recovery(): void
+    {
+        config(['queue.default' => 'database']);
+        Provider::create([
+            'name' => 'M-Link Dev', 'code' => 'mlink', 'driver' => 'MLinkGatewayDriver',
+            'queue_name' => 'supplier_mlink', 'max_workers' => 5, 'is_active' => true,
+        ]);
+
+        DB::table('jobs')->insert([
+            ['queue' => 'supplier_mlink', 'payload' => '{}', 'attempts' => 0,
+                'available_at' => now()->subMinute()->timestamp, 'created_at' => now()->subMinute()->timestamp, 'reserved_at' => null],
+            ['queue' => 'supplier_mlink', 'payload' => '{}', 'attempts' => 1,
+                'available_at' => now()->timestamp, 'created_at' => now()->timestamp, 'reserved_at' => now()->timestamp],
+        ]);
+        DB::table('transaction_dispatch_outbox')->insert([
+            'transaction_id' => 123, 'queue' => 'supplier_mlink',
+            'created_at' => now()->subMinutes(2), 'available_at' => now(),
+        ]);
+        DB::table('transaction_dispatch_outbox')->insert([
+            'transaction_id' => 124, 'queue' => 'supplier_mlink',
+            'created_at' => now()->subMinutes(2), 'available_at' => now()->addMinutes(5),
+            'published_at' => now()->subMinutes(2), 'publish_count' => 1,
+        ]);
+
+        $this->artisan('ppob:queue:audit')->assertSuccessful();
+        $this->artisan('ppob:queue:audit')->assertSuccessful();
+        $this->assertDatabaseCount('queue_health_incidents', 2);
+        $this->assertDatabaseHas('queue_health_incidents', [
+            'kind' => 'backlog', 'queue' => 'supplier_mlink', 'pending' => 1, 'reserved' => 1, 'resolved_at' => null,
+        ]);
+        $this->assertDatabaseHas('queue_health_incidents', [
+            'kind' => 'outbox', 'queue' => 'supplier_mlink', 'outbox' => 1, 'resolved_at' => null,
+        ]);
+        $this->assertDatabaseMissing('queue_health_incidents', ['kind' => 'saturated']);
+
+        $this->actingAs($this->createSuperAdmin(), 'admin')->withSession(['admin_2fa_verified' => true]);
+        $this->get(route('admin.v2.dashboard.runtime_health'))->assertOk()
+            ->assertSee('Riwayat kondisi antrean')
+            ->assertSee('1 menunggu')
+            ->assertSee('1 direservasi')
+            ->assertSee('Outbox tertahan');
+
+        DB::table('jobs')->delete();
+        DB::table('transaction_dispatch_outbox')->delete();
+        $this->travel(1)->minute();
+        $this->artisan('ppob:queue:audit')->assertSuccessful();
+        $this->assertSame(2, DB::table('queue_health_incidents')->whereNotNull('resolved_at')->count());
+        $this->assertDatabaseMissing('queue_health_incidents', ['resolved_at' => null]);
     }
 
     public function test_v2_transactions_and_products_render_and_support_ajax_partials(): void

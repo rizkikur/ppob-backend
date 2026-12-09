@@ -13,7 +13,7 @@ Dokumen ini menjelaskan arsitektur, alur transaksi, spesifikasi API, pemetaan Re
 - **CA untuk lingkungan dev**: Bila PHP tidak memakai certificate store sistem, atur `PPOB_MLINK_CA_BUNDLE` ke path PEM CA tepercaya, atau set `ca_bundle` pada konfigurasi supplier M-Link setempat. Laravel tetap memverifikasi sertifikat dan hostname.
 - **Header HTTP**: `Content-Type: application/json`
 - **URL Endpoint**: `http(s)://endpoint_url:[port]/json`
-- **Profil lokal M-Link Dev**: `MLinkDevSeeder` menyiapkan dua rute QA, `TSEL5K` → `TS5L3` dan `TSEL10K` → `TS10L3`, pada database `fillbill_mlink_dev`. Mockup Flutter dan uji beban memakai profil Development. Lihat [peta profil QA](STAGING.md#dua-profil-qa-lokal).
+- **Profil lokal QA Routing** di port `8000` memakai database `fillbill_routing_qa`. `MLinkDevSeeder` menyiapkan `TSEL5K` → `TS5L3` dan `TSEL10K` → `TS10L3`. SKU sandbox di instance ini tetap menuju Development. Mockup Flutter dan uji beban memakai Development di port `8001`. Lihat [peta profil QA](STAGING.md#dua-profil-qa-lokal).
 - **Model Transaksi**: Hybrid Synchronous & Asynchronous:
   - **Synchronous**: Jawaban instan FINAL berupa `SUCCESS` (RC: `000`) atau `FAILED` (RC selain `000` dan `030`).
   - **Asynchronous**: Status `PENDING` (RC: `030`). Transaksi diproses di sisi biller operator. Hasil akhir diterima melalui **Webhook Callback** atau pengecekan berkala via API **Cek Status**.

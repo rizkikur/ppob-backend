@@ -54,7 +54,9 @@ class PpobService
         }
 
         try {
-            $result = $driver->inquiry($customerNumber, $product->sku_code);
+            $result = $driver instanceof MLinkGatewayDriver
+                ? $driver->inquiry($customerNumber, $this->resolveSupplierSku($product, $actualProvider), $actualProvider)
+                : $driver->inquiry($customerNumber, $product->sku_code);
             $cb->recordSuccess($providerCode);
 
             return $result;
@@ -94,16 +96,7 @@ class PpobService
         }
 
         try {
-            $supplierSku = $product->sku_code;
-            if ($actualProvider) {
-                $route = ProductSupplierRoute::where('product_id', $product->id)
-                    ->where('provider_id', $actualProvider->id)
-                    ->where('is_active', true)
-                    ->first();
-                if ($route && ! empty($route->supplier_sku)) {
-                    $supplierSku = $route->supplier_sku;
-                }
-            }
+            $supplierSku = $this->resolveSupplierSku($product, $actualProvider);
 
             $result = $driver instanceof MLinkGatewayDriver
                 ? $driver->pay($customerNumber, $supplierSku, $amount, $transactionRef, $actualProvider)
@@ -184,6 +177,20 @@ class PpobService
         $driverName = $driverMap[$code] ?? ucfirst($code).'Driver';
 
         return $this->resolveDriverByName($driverName, $providerCode);
+    }
+
+    private function resolveSupplierSku(Product $product, ?Provider $provider): string
+    {
+        if (! $provider) {
+            return $product->sku_code;
+        }
+
+        $route = ProductSupplierRoute::where('product_id', $product->id)
+            ->where('provider_id', $provider->id)
+            ->where('is_active', true)
+            ->first();
+
+        return $route?->supplier_sku ?: $product->sku_code;
     }
 
     private function resolveDriverByName(string $driverName, string $displayName): PpobProviderInterface

@@ -2,12 +2,20 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Ppob\Drivers\SandboxDriver;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (SandboxDriver::localRoutingQa()) {
+            DB::transaction(fn () => $this->call([MLinkDevSeeder::class, SandboxSeeder::class]));
+
+            return;
+        }
+
         if (config('ppob.sandbox.enabled')) {
             $this->call(SandboxSeeder::class);
 

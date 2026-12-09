@@ -15,13 +15,25 @@ class SandboxDriver implements PpobProviderInterface
 
     public static function enabled(): bool
     {
-        return app()->environment('local', 'testing', 'staging') && config('ppob.sandbox.enabled');
+        return self::localRoutingQa()
+            || (app()->environment('local', 'testing', 'staging') && config('ppob.sandbox.enabled'));
+    }
+
+    public static function localRoutingQa(): bool
+    {
+        return app()->environment('local', 'testing')
+            && ! config('ppob.sandbox.enabled')
+            && config('ppob.sandbox.local_routing_qa');
     }
 
     public static function allows(string $driver): bool
     {
         if (class_basename($driver) === class_basename(self::class)) {
             return self::enabled();
+        }
+
+        if (self::localRoutingQa()) {
+            return class_basename($driver) === class_basename(MLinkGatewayDriver::class);
         }
 
         return ! config('ppob.sandbox.enabled');

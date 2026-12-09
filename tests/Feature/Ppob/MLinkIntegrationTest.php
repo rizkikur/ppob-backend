@@ -7,18 +7,23 @@ use App\Domain\Admin\Services\AdminProviderManagementService;
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
 use App\Domain\Ppob\Drivers\MLinkGatewayDriver;
+use App\Domain\Ppob\Drivers\SandboxDriver;
+use App\Domain\Ppob\Models\ProductSupplierRoute;
 use App\Domain\Ppob\Models\SupplierApiLog;
 use App\Domain\Ppob\Services\PpobService;
 use App\Domain\Ppob\Services\ProviderErrorMappingService;
+use App\Domain\Ppob\Services\SupplierRoutingService;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Product\Models\ProviderErrorMapping;
 use App\Domain\Product\Models\ProviderProduct;
+use App\Domain\Shared\Exceptions\BusinessException;
 use App\Domain\Transaction\Jobs\CheckTransactionStatusJob;
 use App\Domain\Transaction\Jobs\ProcessTransactionJob;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Services\TransactionService;
+use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\MLinkDevSeeder;
 use Database\Seeders\MLinkProviderSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -64,6 +69,58 @@ class MLinkIntegrationTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('requires the dedicated HTTPS development endpoint');
         $this->seed(MLinkDevSeeder::class);
+    }
+
+    public function test_local_qa_catalog_routes_each_sku_to_its_own_supplier(): void
+    {
+        config([
+            'ppob.sandbox.enabled' => false,
+            'ppob.sandbox.local_routing_qa' => true,
+            'ppob.providers.mlink.api_url' => MLinkGatewayDriver::DEV_ENDPOINT,
+            'ppob.providers.mlink.password' => 'local-test-password',
+            'ppob.providers.mlink.secret_key' => 'local-test-secret',
+        ]);
+
+        $this->seed(DatabaseSeeder::class);
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertSame(['fillbill_sandbox', 'mlink'], Provider::orderBy('code')->pluck('code')->all());
+        $this->assertDatabaseCount('products', 10);
+
+        $sandboxProduct = Product::where('sku_code', 'SBX-TSEL-PULSA')->firstOrFail();
+        $mlinkProduct = Product::where('sku_code', 'TSEL5K')->firstOrFail();
+        ProductSupplierRoute::create([
+            'product_id' => $sandboxProduct->id,
+            'provider_id' => $mlinkProduct->provider_id,
+            'supplier_sku' => 'TS5L3',
+            'priority' => 1,
+            'is_active' => true,
+        ]);
+
+        $router = app(SupplierRoutingService::class);
+        $sandboxRoute = $router->resolve($sandboxProduct);
+        $mlinkRoute = $router->resolve($mlinkProduct);
+
+        $this->assertSame(SandboxDriver::PROVIDER_CODE, $sandboxRoute->provider->code);
+        $this->assertSame(SandboxDriver::QUEUE, $sandboxRoute->queueName);
+        $this->assertSame('mlink', $mlinkRoute->provider->code);
+        $this->assertSame('supplier_mlink', $mlinkRoute->queueName);
+        $this->assertSame('TS5L3', $mlinkRoute->supplierSku);
+    }
+
+    public function test_local_qa_rejects_the_live_endpoint_even_if_the_supplier_overrides_it(): void
+    {
+        config([
+            'ppob.sandbox.enabled' => false,
+            'ppob.sandbox.local_routing_qa' => true,
+            'ppob.providers.mlink.api_url' => MLinkGatewayDriver::DEV_ENDPOINT,
+        ]);
+        Http::preventStrayRequests();
+        $provider = new Provider(['config' => ['base_url' => 'https://gateway.m-link.id/json']]);
+
+        $this->expectException(BusinessException::class);
+
+        app(MLinkGatewayDriver::class)->sendRequest('Balance', provider: $provider);
     }
 
     public function test_mlink_provider_and_all_rc_mappings_seeded_properly(): void

@@ -47,10 +47,11 @@ class AuthController extends ApiController
         $purpose = $data['purpose'] ?? $data['type'] ?? 'login';
 
         if ($purpose === 'register') {
-            if (User::where('phone', $phone)->exists()) {
+            $registeredUser = User::where('phone', $phone)->first();
+            if ($registeredUser && ($registeredUser->is_verified || ! $registeredUser->is_active)) {
                 throw new UserAlreadyExistsException;
             }
-            $this->authService->getOtpService()->send($phone, 'register');
+            $this->authService->getOtpService()->send($phone, 'register', $registeredUser?->name);
         } else {
             // Untuk login: pastikan user ada dan aktif
             $this->authService->requestLoginOtp($phone);
