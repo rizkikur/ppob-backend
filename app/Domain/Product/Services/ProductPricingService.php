@@ -12,15 +12,25 @@ use App\Domain\Shared\ValueObjects\Money;
  */
 class ProductPricingService
 {
+    public function catalogRelations(?User $user): array
+    {
+        $relations = ['provider', 'category', 'operator'];
+        if ($tierId = $user?->user_tier_id) {
+            $relations['tierPrices'] = fn ($query) => $query->where('user_tier_id', $tierId);
+        }
+
+        return $relations;
+    }
+
     /** Ambil harga jual produk untuk user tertentu (berdasarkan tier). */
     public function getPriceForUser(Product $product, ?User $user = null): Money
     {
         $tierId = $user?->user_tier_id;
 
         if ($tierId) {
-            $tierPrice = $product->tierPrices()
-                ->where('user_tier_id', $tierId)
-                ->first();
+            $tierPrice = $product->relationLoaded('tierPrices')
+                ? $product->tierPrices->firstWhere('user_tier_id', $tierId)
+                : $product->tierPrices()->where('user_tier_id', $tierId)->first();
 
             if ($tierPrice && $tierPrice->sell_price_cents) {
                 return $tierPrice->sell_price_cents;

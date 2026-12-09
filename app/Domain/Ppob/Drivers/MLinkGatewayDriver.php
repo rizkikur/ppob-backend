@@ -3,18 +3,22 @@
 namespace App\Domain\Ppob\Drivers;
 
 use App\Domain\Ppob\Contracts\PpobProviderInterface;
+use App\Domain\Ppob\Services\SupplierLoggerService;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Shared\Exceptions\BusinessException;
 use App\Domain\Shared\Http\ApiResponse;
+use App\Domain\Shared\Services\ReferenceGenerator;
 use App\Domain\Shared\ValueObjects\Money;
+use App\Domain\Transaction\Jobs\CheckTransactionStatusJob;
 use App\Domain\Transaction\Models\Transaction;
-use App\Domain\Transaction\Services\TransactionService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 /**
  * Driver M-Link Gateway (H2H-JSON V.1.0).
@@ -25,6 +29,8 @@ use Illuminate\Support\Str;
  */
 class MLinkGatewayDriver implements PpobProviderInterface
 {
+    public const DEV_ENDPOINT = 'https://api.m-link.id:7771/json';
+
     private static ?array $mockInquiryResult = null;
 
     private static ?array $mockPayResult = null;
@@ -73,7 +79,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
      */
     public function generateSignature(string $clientId, string $reqId, string $password, string $secretKey): string
     {
-        $payload = $clientId . ':' . $reqId . ':' . $password;
+        $payload = $clientId.':'.$reqId.':'.$password;
         $hash = hash_hmac('sha256', $payload, $secretKey, true);
 
         return base64_encode($hash);
@@ -86,7 +92,18 @@ class MLinkGatewayDriver implements PpobProviderInterface
      */
     public function resolveConfig(?Provider $provider = null): array
     {
+        if ($provider === null) {
+            try {
+                $provider = Provider::where('code', 'mlink')->first();
+            } catch (\Throwable) {
+                $provider = null;
+            }
+        }
         $dbConfig = $provider?->config ?? [];
+        $webhookSecret = (string) ($dbConfig['webhook_secret'] ?? '');
+        if (trim($webhookSecret) === '' || $webhookSecret === 'mlink_secret_key') {
+            $webhookSecret = (string) config('ppob.providers.mlink.webhook_secret', '');
+        }
 
         $rawUrl = (string) ($dbConfig['base_url'] ?? $dbConfig['api_url'] ?? config('ppob.providers.mlink.api_url', 'https://gateway.m-link.id/json'));
         $port = ! empty($dbConfig['port']) ? (int) $dbConfig['port'] : null;
@@ -113,17 +130,34 @@ class MLinkGatewayDriver implements PpobProviderInterface
             'password' => (string) ($dbConfig['password'] ?? config('ppob.providers.mlink.password', 'provided-by-admin')),
             'secret_key' => (string) ($dbConfig['secret_key'] ?? $dbConfig['api_key'] ?? config('ppob.providers.mlink.secret_key', 'provided-by-admin')),
             'api_url' => $rawUrl,
-            'webhook_secret' => (string) ($dbConfig['webhook_secret'] ?? config('ppob.providers.mlink.webhook_secret', 'mlink_secret_key')),
+            'ca_bundle' => (string) ($dbConfig['ca_bundle'] ?? config('ppob.providers.mlink.ca_bundle', '')),
+            'webhook_secret' => $webhookSecret,
         ];
+    }
+
+    /**
+     * Pastikan req_id unik dan panjangnya tidak melebihi batas 20 karakter dari M-Link Gateway.
+     */
+    public function ensureValidReqId(?string $reqId = null): string
+    {
+        return ReferenceGenerator::ensureValid($reqId, 'ML');
     }
 
     /**
      * Kirim request ke M-Link Gateway endpoint JSON.
      */
-    public function sendRequest(string $action, array $body = [], ?string $reqId = null, ?Provider $provider = null): array
+    public function sendRequest(string $action, array $body = [], ?string $reqId = null, ?Provider $provider = null, ?int $transactionId = null): array
     {
+        if (! SandboxDriver::allows(self::class)) {
+            throw BusinessException::providerUnavailable('M-Link');
+        }
+
         $config = $this->resolveConfig($provider);
-        $reqId = $reqId ?: (string) (microtime(true) * 10000 . rand(100, 999));
+        if (SandboxDriver::localRoutingQa() && $config['api_url'] !== self::DEV_ENDPOINT) {
+            throw BusinessException::providerUnavailable('M-Link Dev');
+        }
+
+        $reqId = $this->ensureValidReqId($reqId);
         $reqDate = Carbon::now('Asia/Jakarta')->format('Y-m-d H:i:s');
 
         $signature = $this->generateSignature(
@@ -145,24 +179,76 @@ class MLinkGatewayDriver implements PpobProviderInterface
         ];
 
         // Jalankan simulasi jika offline / testing / simulation mode aktif
-        if (self::$simulationMode || empty($config['api_url']) || str_contains($config['api_url'], 'example.com') || app()->environment('testing')) {
-            return $this->simulateResponse($action, $body, $reqId);
+        if (app()->environment('local', 'testing') && (self::$simulationMode || empty($config['api_url']) || str_contains($config['api_url'], 'example.com'))) {
+            $simStart = microtime(true);
+            $simResult = $this->simulateResponse($action, $body, $reqId);
+            $simDuration = (int) max(1, round((microtime(true) - $simStart) * 1000));
+            SupplierLoggerService::logOutbound(
+                'mlink',
+                $action.' (simulasi)',
+                $config['api_url'] ?: 'Simulasi lokal',
+                $payload,
+                $simResult,
+                200,
+                $simDuration,
+                $reqId,
+                $transactionId
+            );
+
+            return $simResult;
         }
 
+        if (parse_url($config['api_url'], PHP_URL_SCHEME) !== 'https') {
+            return ['body' => ['rc' => '003', 'message' => 'Endpoint supplier harus menggunakan HTTPS']];
+        }
+
+        Log::info('MLink Gateway HTTP Request', [
+            'action' => $action,
+            'url' => $config['api_url'],
+            'client_id' => $config['client_id'],
+            'req_id' => $reqId,
+        ]);
+
+        $requestStart = microtime(true);
         try {
-            $response = Http::timeout(60)
-                ->withoutVerifying()
+            $request = Http::connectTimeout(5)
+                ->timeout(25)
+                ->withoutRedirecting()
                 ->withHeaders([
                     'Content-Type' => 'application/json',
                     'Accept' => 'application/json',
-                ])
-                ->post($config['api_url'], $payload);
+                ]);
+            if ($config['ca_bundle'] !== '') {
+                $request->withOptions(['verify' => $config['ca_bundle']]);
+            }
+
+            $response = $request->post($config['api_url'], $payload);
+
+            $durationMs = (int) max(1, round((microtime(true) - $requestStart) * 1000));
+
+            Log::info('MLink Gateway HTTP Response', [
+                'action' => $action,
+                'status' => $response->status(),
+            ]);
+
+            $responseBody = $response->json() ?? [];
+
+            SupplierLoggerService::logOutbound(
+                'mlink',
+                $action,
+                $config['api_url'],
+                $payload,
+                $responseBody ?: $response->body(),
+                $response->status(),
+                $durationMs,
+                $reqId,
+                $transactionId
+            );
 
             if (! $response->successful()) {
                 Log::warning('MLink Gateway HTTP error', [
                     'action' => $action,
                     'status' => $response->status(),
-                    'body' => $response->body(),
                 ]);
 
                 return [
@@ -171,7 +257,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
                         'status' => 'FAILED',
                         'rc' => '003',
                         'description' => 'Internal Processing Timeout',
-                        'message' => 'HTTP request failed: ' . $response->status(),
+                        'message' => 'HTTP request failed: '.$response->status(),
                     ],
                 ];
             }
@@ -179,6 +265,30 @@ class MLinkGatewayDriver implements PpobProviderInterface
             return $response->json() ?? [];
         } catch (\Throwable $e) {
             Log::error('MLink Gateway exception', ['action' => $action, 'error' => $e->getMessage()]);
+
+            SupplierLoggerService::logOutbound(
+                'mlink',
+                $action,
+                $config['api_url'],
+                $payload,
+                null,
+                null,
+                (int) round((microtime(true) - $requestStart) * 1000),
+                $reqId,
+                $transactionId
+            );
+
+            if ($action === 'ProductInquiry') {
+                if (! $e instanceof ConnectionException) {
+                    throw BusinessException::providerError('M-Link', 'permintaan katalog gagal diproses');
+                }
+
+                throw new BusinessException(
+                    'PROVIDER_UNAVAILABLE',
+                    'Katalog M-Link gagal dimuat karena koneksi ke gateway gagal. Coba lagi setelah koneksi tersedia.',
+                    503
+                );
+            }
 
             return [
                 'header' => ['req_id' => $reqId, 'ref_id' => ''],
@@ -204,7 +314,16 @@ class MLinkGatewayDriver implements PpobProviderInterface
         }
 
         $res = $this->sendRequest('ProductInquiry', [], null, $provider);
-        $products = $res['body']['data']['product'] ?? [];
+        $body = $res['body'] ?? [];
+        $rc = (string) ($body['rc'] ?? '');
+        $products = $body['data']['product'] ?? null;
+        if (($rc !== '' && $rc !== '000') || strtoupper((string) ($body['status'] ?? '')) === 'FAILED') {
+            throw BusinessException::providerError('M-Link', 'permintaan katalog ditolak atau gagal diproses');
+        }
+
+        if (! is_array($products)) {
+            throw BusinessException::providerError('M-Link', 'respons katalog tidak valid');
+        }
 
         $items = [];
         foreach ($products as $p) {
@@ -241,16 +360,26 @@ class MLinkGatewayDriver implements PpobProviderInterface
         return [
             'success' => ($body['rc'] ?? '') === '000' || ($body['status'] ?? '') === 'SUCCESS',
             'balance_cents' => $balanceCents,
-            'balance_formatted' => 'Rp ' . number_format($balanceRp, 0, ',', '.'),
+            'balance_formatted' => 'Rp '.number_format($balanceRp, 0, ',', '.'),
             'message' => (string) ($body['message'] ?? 'Saldo deposit M-Link Gateway.'),
             'raw' => $res,
         ];
     }
 
+    public function supportsLiveBalance(Provider $provider): bool
+    {
+        $config = $this->resolveConfig($provider);
+        $host = parse_url($config['api_url'] ?? '', PHP_URL_HOST);
+
+        return ! self::$simulationMode && self::$mockBalanceResult === null
+            && is_string($host) && $host !== ''
+            && ! str_contains($host, 'example.com');
+    }
+
     /**
      * Inquiry tagihan / akun (E-Wallet & PLN).
      */
-    public function inquiry(string $customerNumber, string $productCode): array
+    public function inquiry(string $customerNumber, string $productCode, ?Provider $provider = null): array
     {
         if (self::$mockInquiryResult !== null) {
             return self::$mockInquiryResult;
@@ -263,14 +392,14 @@ class MLinkGatewayDriver implements PpobProviderInterface
             $res = $this->sendRequest('PLNPrepaidQuery', [
                 'product_id' => $productCode,
                 'cust_id' => $customerNumber,
-            ]);
+            ], provider: $provider);
 
             $body = $res['body'] ?? [];
             $rc = $body['rc'] ?? '000';
             if ($rc !== '000' && ($body['status'] ?? '') !== 'SUCCESS') {
                 throw new BusinessException(
                     'INQUIRY_FAILED',
-                    "Inquiry PLN gagal [RC: {$rc}]: " . ($body['message'] ?? $body['description'] ?? 'Nomor tidak ditemukan')
+                    "Inquiry PLN gagal [RC: {$rc}]: ".($body['message'] ?? $body['description'] ?? 'Nomor tidak ditemukan')
                 );
             }
 
@@ -286,28 +415,29 @@ class MLinkGatewayDriver implements PpobProviderInterface
         }
 
         // B. Inquiry Akun E-Wallet (eWalletQuery)
-        if (str_starts_with($codeUpper, 'DNA') || str_starts_with($codeUpper, 'GPC') || str_starts_with($codeUpper, 'OVO') || str_starts_with($codeUpper, 'DANA')) {
+        if ($this->isEwalletCode($codeUpper)) {
             $res = $this->sendRequest('eWalletQuery', [
                 'product_id' => $productCode,
                 'cust_id' => $customerNumber,
-            ]);
+            ], provider: $provider);
 
             $body = $res['body'] ?? [];
-            $rc = $body['rc'] ?? '000';
-            if ($rc !== '000' && ($body['status'] ?? '') !== 'SUCCESS') {
+            $rc = (string) ($body['rc'] ?? '');
+            $name = $body['data']['name'] ?? $body['data']['nama'] ?? null;
+            $succeeded = $rc === '000' || ($rc === '' && strtoupper($body['status'] ?? '') === 'SUCCESS');
+            if (! $succeeded || ! is_string($name) || trim($name) === '') {
                 throw new BusinessException(
                     'INQUIRY_FAILED',
-                    "Inquiry e-Wallet gagal [RC: {$rc}]: " . ($body['message'] ?? $body['description'] ?? 'Akun tidak valid')
+                    "Inquiry e-Wallet gagal [RC: {$rc}]: ".($body['message'] ?? $body['description'] ?? 'Akun tidak valid')
                 );
             }
 
             $unitPrice = (float) ($body['unit_price'] ?? 0);
-            $nama = $body['data']['name'] ?? $customerNumber;
 
             return [
                 'ref' => (string) ($res['header']['ref_id'] ?? $customerNumber),
                 'amount_cents' => (int) round($unitPrice * 100),
-                'customer_name' => (string) $nama,
+                'customer_name' => trim($name),
                 'raw' => $body,
             ];
         }
@@ -316,10 +446,21 @@ class MLinkGatewayDriver implements PpobProviderInterface
         throw BusinessException::productTypeMismatch('postpaid', 'prepaid');
     }
 
+    private function isEwalletCode(string $sku): bool
+    {
+        foreach (['DNA', 'DANA', 'GPC', 'GOPAY', 'OVO', 'SPAY', 'LINKAJA'] as $prefix) {
+            if (str_starts_with($sku, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Eksekusi transaksi pembayaran / topup ke M-Link Gateway.
      */
-    public function pay(string $customerNumber, string $productCode, Money $amount, string $transactionRef): array
+    public function pay(string $customerNumber, string $productCode, Money $amount, string $transactionRef, ?Provider $provider = null): array
     {
         if (self::$mockPayResult !== null) {
             return self::$mockPayResult;
@@ -334,7 +475,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
         // Tentukan action sesuai kategori produk
         if (str_starts_with($codeUpper, 'PLN')) {
             $action = 'PLNPrepaidTopup';
-        } elseif (str_starts_with($codeUpper, 'DNA') || str_starts_with($codeUpper, 'GPC') || str_starts_with($codeUpper, 'OVO')) {
+        } elseif ($this->isEwalletCode($codeUpper)) {
             $action = 'eWalletPayment';
             // Dukungan open-denom jika amount bernilai khusus
             if ($amount->toCents() > 0) {
@@ -345,7 +486,13 @@ class MLinkGatewayDriver implements PpobProviderInterface
             $action = 'TopupRequest';
         }
 
-        $res = $this->sendRequest($action, $body, $transactionRef);
+        $res = $this->sendRequest(
+            $action,
+            $body,
+            $transactionRef,
+            $provider,
+            transactionId: ctype_digit($transactionRef) ? (int) $transactionRef : null
+        );
 
         return $this->formatTransactionResponse($res, $transactionRef);
     }
@@ -353,7 +500,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
     /**
      * Cek status transaksi ke M-Link Gateway via action CekStatus.
      */
-    public function checkStatus(string $providerRef): array
+    public function checkStatus(string $providerRef, ?Provider $provider = null): array
     {
         if (self::$mockCheckStatusResult !== null) {
             return self::$mockCheckStatusResult;
@@ -361,7 +508,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
 
         $res = $this->sendRequest('CekStatus', [
             'order_req_id' => $providerRef,
-        ]);
+        ], provider: $provider);
 
         return $this->formatTransactionResponse($res, $providerRef);
     }
@@ -381,20 +528,26 @@ class MLinkGatewayDriver implements PpobProviderInterface
         $refId = (string) ($header['ref_id'] ?? $fallbackRef);
 
         // Standarisasi Status
-        if ($rawRc === '000' || $statusStr === 'SUCCESS') {
-            $status = 'success';
-        } elseif ($rawRc === '030' || $statusStr === 'PENDING') {
+        if (in_array($rawRc, ['003', '011', '030'], true) || in_array($statusStr, ['PENDING', 'PROCESSING'], true)) {
             $status = 'pending';
-        } else {
+        } elseif ($rawRc === '000' || ($rawRc === '' && $statusStr === 'SUCCESS')) {
+            $status = 'success';
+        } elseif ($rawRc !== '' && in_array($statusStr, ['FAILED', 'FAILURE', 'CANCELLED'], true)) {
             $status = 'failed';
+        } else {
+            $status = 'pending';
         }
 
-        $sn = (string) ($body['serial_no'] ?? ($body['data']['token'] ?? ''));
+        $sn = (string) ($body['serial_no'] ?? ($body['data']['token'] ?? ($body['token'] ?? ($body['sn'] ?? ''))));
+        if ($sn === '' && isset($body['message']) && is_string($body['message']) && preg_match('/SN\s*=\s*([A-Za-z0-9\-]+)/i', $body['message'], $m)) {
+            $sn = $m[1];
+        }
         $message = (string) ($body['message'] ?? $body['description'] ?? 'Respon gateway supplier');
 
         return [
             'status' => $status,
             'provider_ref' => $refId ?: $fallbackRef,
+            'serial_number' => $sn,
             'rc' => $rawRc,
             'code' => $rawRc,
             'message' => $message,
@@ -402,6 +555,8 @@ class MLinkGatewayDriver implements PpobProviderInterface
                 'rc' => $rawRc,
                 'status' => $statusStr,
                 'serial_number' => $sn,
+                'serial_no' => $sn,
+                'token' => $body['data']['token'] ?? $sn,
                 'unit_price' => $body['unit_price'] ?? null,
                 'balance' => $body['balance'] ?? null,
                 'ref_id' => $refId,
@@ -415,9 +570,13 @@ class MLinkGatewayDriver implements PpobProviderInterface
     /**
      * Verifikasi signature webhook dari M-Link Gateway.
      */
-    public function verifyWebhookSignature(string $rawBody, string $signature): bool
+    public function verifyWebhookSignature(string $rawBody, string $signature, ?Provider $provider = null): bool
     {
-        $secret = config('ppob.providers.mlink.webhook_secret') ?: 'mlink_secret_key';
+        $secret = $this->resolveConfig($provider)['webhook_secret'];
+        if (trim($secret) === '' || $secret === 'mlink_secret_key' || $rawBody === '') {
+            return false;
+        }
+
         $expected = hash_hmac('sha256', $rawBody, $secret);
 
         $cleanSignature = str_starts_with($signature, 'sha256=')
@@ -433,59 +592,50 @@ class MLinkGatewayDriver implements PpobProviderInterface
     public function handleWebhook(Request $request, Provider $provider): JsonResponse
     {
         $payload = $request->all();
-        $header = $payload['header'] ?? [];
-        $body = $payload['body'] ?? $payload;
-
-        $reqId = $header['req_id'] ?? $request->input('req_id') ?? $request->input('transaction_id');
-        $refId = $header['ref_id'] ?? $request->input('ref_id') ?? $request->input('provider_ref');
-        $rc = (string) ($body['rc'] ?? $request->input('rc', ''));
-        $statusStr = strtoupper((string) ($body['status'] ?? $request->input('status', '')));
-        $sn = (string) ($body['serial_no'] ?? $request->input('serial_no', ''));
-        $message = (string) ($body['message'] ?? $request->input('message', 'Update status webhook'));
-
-        // Cari transaksi terkait di sistem
-        $tx = null;
-        if ($reqId) {
-            $tx = Transaction::where('idempotency_key', $reqId)
-                ->orWhere('id', $reqId)
-                ->orWhere('provider_ref', $reqId)
-                ->first();
-        }
-        if (! $tx && $refId) {
-            $tx = Transaction::where('provider_ref', $refId)
-                ->orWhere('idempotency_key', $refId)
-                ->first();
+        $reqId = data_get($payload, 'header.req_id') ?? ($payload['req_id'] ?? null);
+        if ((! is_string($reqId) && ! is_int($reqId)) || trim((string) $reqId) === '' || strlen((string) $reqId) > 100) {
+            return ApiResponse::error('WEBHOOK_PAYLOAD_INVALID', 'req_id wajib diisi dan harus valid', 422);
         }
 
-        if ($tx) {
-            /** @var TransactionService $txService */
-            $txService = app(TransactionService::class);
-
-            // Hanya update jika belum terminal
-            if (! in_array($tx->status, [Transaction::STATUS_SUCCESS, Transaction::STATUS_FAILED, Transaction::STATUS_REFUNDED], true)) {
-                if ($rc === '000' || in_array($statusStr, ['SUCCESS', 'PAID', 'SETTLEMENT', 'COMPLETED'], true)) {
-                    $raw = array_merge($body, ['serial_number' => $sn ?: $tx->serial_number]);
-                    $txService->markSuccess($tx, (string) ($refId ?: $tx->provider_ref), $raw);
-                } elseif ($rc !== '030' && in_array($statusStr, ['FAILED', 'FAILURE', 'CANCELLED'], true)) {
-                    $resolvedError = app(\App\Domain\Ppob\Services\ProviderErrorMappingService::class)->resolve(
-                        $provider,
-                        $rc,
-                        $message
-                    );
-                    $raw = array_merge($body, [
-                        'internal_error_code' => $resolvedError['internal_code'],
-                        'upstream_rc' => $rc,
-                    ]);
-                    $txService->failAndRefund($tx, $resolvedError['message'], $raw);
+        $reqId = (string) $reqId;
+        $matches = Transaction::query()
+            ->where(function (Builder $query) use ($provider): void {
+                $query->where('supplier_id', $provider->id)
+                    ->orWhere(fn (Builder $legacy) => $legacy->whereNull('supplier_id')
+                        ->whereHas('product', fn (Builder $product) => $product->where('provider_id', $provider->id)));
+            })
+            ->where(function (Builder $query) use ($reqId): void {
+                $query->where('idempotency_key', $reqId)->orWhere('provider_ref', $reqId);
+                if (ctype_digit($reqId) && (string) (int) $reqId === $reqId) {
+                    $query->orWhereKey((int) $reqId);
                 }
+            })
+            ->limit(2)
+            ->get();
+
+        $tx = $matches->count() === 1 ? $matches->first() : null;
+        $response = ApiResponse::success([
+            'message' => 'Callback M-Link Gateway diterima',
+            'req_id' => $reqId,
+        ]);
+
+        if ($tx && Cache::add('ppob:mlink:callback:'.$tx->id, true, 30)) {
+            SupplierLoggerService::logCallback(
+                $provider->code,
+                '/'.$request->path(),
+                $payload,
+                $response->getStatusCode(),
+                $reqId,
+                $tx->id,
+                $response->getData(true)
+            );
+
+            if ($tx->status === Transaction::STATUS_PROCESSING) {
+                CheckTransactionStatusJob::dispatch($tx, $reqId)->afterCommit();
             }
         }
 
-        return ApiResponse::success([
-            'message' => 'Callback M-Link Gateway berhasil diproses',
-            'req_id' => $reqId,
-            'ref_id' => $refId,
-        ]);
+        return $response;
     }
 
     /**
@@ -493,7 +643,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
      */
     private function simulateResponse(string $action, array $body, string $reqId): array
     {
-        $refId = 'REF' . time() . rand(100, 999);
+        $refId = 'REF'.time().rand(100, 999);
         $productId = (string) ($body['product_id'] ?? '');
         $custId = (string) ($body['cust_id'] ?? '');
 
@@ -577,7 +727,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
                     'rc' => '000',
                     'description' => 'Transaction Success',
                     'message' => 'Status checked successfully',
-                    'serial_no' => 'SN-MLINK-STATUS-' . time(),
+                    'serial_no' => 'SN-MLINK-STATUS-'.time(),
                     'unit_price' => '10100',
                     'balance_used' => '10100',
                     'balance' => '489901',
@@ -587,8 +737,8 @@ class MLinkGatewayDriver implements PpobProviderInterface
         }
 
         // 4. Skenario Unit Test QA M-Link:
-        // A. Pulsa (TS10L3 / TS5L3)
-        if ($productId === 'TS10L3' || $productId === 'TS5L3') {
+        // A. Pulsa & Paket Data GSM (TS10L3, TS5L3, TSEL, ISAT, XL, DATA)
+        if ($productId === 'TS10L3' || $productId === 'TS5L3' || str_starts_with($productId, 'TS') || str_starts_with($productId, 'TSEL') || str_starts_with($productId, 'TD') || str_starts_with($productId, 'IS') || str_starts_with($productId, 'XL') || str_starts_with($productId, 'DATA')) {
             return match ($custId) {
                 '081380312001' => [
                     'header' => ['req_id' => $reqId, 'ref_id' => $refId],
@@ -741,8 +891,9 @@ class MLinkGatewayDriver implements PpobProviderInterface
             };
         }
 
-        // C. E-Wallet (DNAP)
-        if ($productId === 'DNAP' || str_starts_with(strtoupper($productId), 'GPC')) {
+        // C. E-Wallet
+        if ($this->isEwalletCode(strtoupper($productId)) &&
+            in_array($action, ['eWalletQuery', 'eWalletPayment'], true)) {
             if ($action === 'eWalletQuery') {
                 return [
                     'header' => ['req_id' => $reqId, 'ref_id' => $refId],
@@ -812,7 +963,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
                 'status' => 'SUCCESS',
                 'rc' => '000',
                 'description' => 'Transaction Success',
-                'serial_no' => 'SN-MLINK-' . time(),
+                'serial_no' => 'SN-MLINK-'.time(),
                 'unit_price' => '10000',
                 'balance_used' => '10000',
                 'balance' => '500000',

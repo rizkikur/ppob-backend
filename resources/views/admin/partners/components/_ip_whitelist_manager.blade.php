@@ -46,7 +46,7 @@
                         <span>{{ $ip }}</span>
                     </div>
                     <form action="{{ route('admin.partners.ip.destroy', ['partner' => $partner, 'ip' => urlencode($ip)]) }}" method="POST"
-                          onsubmit="return confirm('Apakah Anda yakin ingin menghapus IP {{ $ip }} dari whitelist?');">
+                          data-admin-confirm="Apakah Anda yakin ingin menghapus IP {{ $ip }} dari whitelist?">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="text-slate-500 hover:text-rose-400 p-1 transition-colors" title="Hapus IP">

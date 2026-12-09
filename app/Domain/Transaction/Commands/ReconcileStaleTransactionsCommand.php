@@ -52,6 +52,7 @@ class ReconcileStaleTransactionsCommand extends Command
 
         if ($staleTransactions->isEmpty()) {
             $this->info("✅ Tidak ada transaksi PROCESSING yang stale (>{$staleMinutes} menit).");
+
             return self::SUCCESS;
         }
 
@@ -63,7 +64,7 @@ class ReconcileStaleTransactionsCommand extends Command
         $errors = 0;
 
         foreach ($staleTransactions as $tx) {
-            $ageMinutes = (int) now()->diffInMinutes($tx->updated_at);
+            $ageMinutes = (int) $tx->updated_at->diffInMinutes(now());
             $supplier = $tx->supplier ?? $tx->product?->provider;
 
             $this->line("  #{$tx->id} | SKU: {$tx->product?->sku_code} | Customer: {$tx->customer_number} | Supplier: {$supplier?->name} | Stale: {$ageMinutes}m");
@@ -78,21 +79,23 @@ class ReconcileStaleTransactionsCommand extends Command
                     $status = $result['status'] ?? 'unknown';
 
                     if ($status === 'success') {
-                        $transactionService->markSuccess(
+                        $finalized = $transactionService->markSuccess(
                             $tx,
                             $tx->provider_ref ?? ($result['provider_ref'] ?? ''),
                             $result['raw'] ?? $result
                         );
-                        $this->info("    ✅ Resolved → SUCCESS (provider ref: {$tx->provider_ref})");
+                        $this->info('    Status tercatat: '.strtoupper($finalized->status));
                         $resolved++;
+
                         continue;
                     }
 
                     if ($status === 'failed') {
                         $reason = $result['message'] ?? 'Reconciliation: provider reported failed';
-                        $transactionService->failAndRefund($tx, $reason, $result['raw'] ?? $result);
-                        $this->warn("    🔄 Resolved → FAILED + REFUND ({$reason})");
+                        $finalized = $transactionService->failAndRefund($tx, $reason, $result['raw'] ?? $result);
+                        $this->info('    Status tercatat: '.strtoupper($finalized->status));
                         $resolved++;
+
                         continue;
                     }
 
@@ -127,9 +130,9 @@ class ReconcileStaleTransactionsCommand extends Command
                 app(OperationalAlertService::class)->sendAlert(
                     "⏰ [STALE TRANSACTIONS] {$pendingManual} Transaksi Stuck",
                     "<b>{$pendingManual}</b> transaksi masih berstatus PROCESSING setelah >{$staleMinutes} menit.\n"
-                    . "Total diperiksa: {$staleTransactions->count()}\n"
-                    . "Auto-resolved: {$resolved}\n"
-                    . "Silakan periksa di panel admin → Transaksi → Filter: PROCESSING.",
+                    ."Total diperiksa: {$staleTransactions->count()}\n"
+                    ."Auto-resolved: {$resolved}\n"
+                    .'Silakan periksa di panel admin → Transaksi → Filter: PROCESSING.',
                     'warning',
                     'stale_transactions'
                 );

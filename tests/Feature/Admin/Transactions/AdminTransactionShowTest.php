@@ -4,13 +4,14 @@ namespace Tests\Feature\Admin\Transactions;
 
 use App\Domain\Admin\Enums\AdminRole;
 use App\Domain\Admin\Models\Admin;
+use App\Domain\Admin\Models\ApiTrafficLog;
 use App\Domain\Admin\Services\AdminAuditLogService;
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
+use App\Domain\Ppob\Models\SupplierApiLog;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
 use App\Domain\Product\Models\Provider;
-use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Wallet\Models\Wallet;
 use App\Domain\Wallet\Models\WalletMutation;
@@ -23,9 +24,13 @@ class AdminTransactionShowTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private User $user;
+
     private Product $product;
+
     private Provider $provider;
+
     private Transaction $transaction;
 
     protected function setUp(): void
@@ -124,7 +129,7 @@ class AdminTransactionShowTest extends TestCase
         $response = $this->get("/admin/transactions/{$this->transaction->id}");
 
         $response->assertStatus(200);
-        $response->assertSee("Transaksi #{$this->transaction->id}");
+        $response->assertSee("Transaksi {$this->transaction->reference_no}");
         $response->assertSee('Siti Pelanggan');
         $response->assertSee('Paket Data 10GB');
         $response->assertSee('REF-PROVIDER-123');
@@ -142,6 +147,69 @@ class AdminTransactionShowTest extends TestCase
         $response->assertDontSee('SUPER_SECRET_KEY_123');
         $response->assertDontSee('SECRET_TOKEN_456');
         $response->assertSee('******');
+    }
+
+    public function test_detail_shows_pln_token_and_only_correlated_client_and_supplier_logs(): void
+    {
+        $this->product->category()->update(['code' => 'token_listrik']);
+        $this->transaction->update(['provider_response' => ['data' => ['token' => '1234-5678-9012-3456-7890']]]);
+
+        $clientLog = [
+            'client_type' => 'mobile_user',
+            'client_id' => (string) $this->user->id,
+            'client_name' => 'Klien transaksi PLN',
+            'ip_address' => '192.0.2.10',
+            'method' => 'POST',
+            'endpoint' => '/api/v1/transactions',
+            'http_status' => 201,
+            'response_time_ms' => 42,
+            'request_body' => ['customer_number' => $this->transaction->customer_number, 'pin_token' => 'private-pin-fixture'],
+            'response_body' => ['data' => ['id' => $this->transaction->id, 'status' => 'pending']],
+            'created_at' => now(),
+        ];
+        ApiTrafficLog::create(['request_id' => 'matching-request'] + $clientLog);
+        ApiTrafficLog::create([
+            'request_id' => 'same-destination-other-order',
+            'response_body' => ['data' => ['id' => (int) ($this->transaction->id.'2')]],
+        ] + $clientLog);
+        ApiTrafficLog::create([
+            'request_id' => 'wrong-client-matching-order',
+            'client_id' => (string) ($this->user->id + 1),
+        ] + $clientLog);
+
+        $supplierLog = [
+            'provider_slug' => 'supplier-fixture',
+            'direction' => 'OUTBOUND',
+            'action' => 'Payment',
+            'endpoint' => 'https://supplier.example/payment',
+            'request_payload' => ['sku' => 'PLN20', 'signature' => 'private-signature-fixture'],
+            'response_payload' => ['message' => 'Pengisian berhasil'],
+            'http_status' => 200,
+            'created_at' => now(),
+        ];
+        SupplierApiLog::create(['transaction_id' => $this->transaction->id] + $supplierLog);
+        SupplierApiLog::create([
+            'transaction_id' => $this->transaction->id + 1,
+            'tracer_id' => $this->transaction->provider_ref,
+            'response_payload' => ['message' => 'Respons transaksi lain'],
+        ] + $supplierLog);
+
+        $this->actingAs($this->admin, 'admin')
+            ->get(route('admin.transactions.show', $this->transaction))
+            ->assertOk()
+            ->assertSee('Token PLN')
+            ->assertSee('1234-5678-9012-3456-7890')
+            ->assertSee('Klien transaksi PLN')
+            ->assertSee('matching-request')
+            ->assertSee('HTTP 201')
+            ->assertSee('supplier-fixture')
+            ->assertSee('Pengisian berhasil')
+            ->assertSee('[REDACTED]')
+            ->assertDontSee('private-pin-fixture')
+            ->assertDontSee('private-signature-fixture')
+            ->assertDontSee('same-destination-other-order')
+            ->assertDontSee('wrong-client-matching-order')
+            ->assertDontSee('Respons transaksi lain');
     }
 
     public function test_related_wallet_mutations_and_audit_logs_are_displayed(): void

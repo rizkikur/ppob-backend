@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Shared\Services\JakartaRotatingLogHandler;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -54,7 +55,7 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', (string) env('LOG_STACK', 'single')),
+            'channels' => explode(',', (string) env('LOG_STACK', 'daily')),
             'ignore_exceptions' => false,
         ],
 
@@ -66,11 +67,25 @@ return [
         ],
 
         'daily' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/laravel.log'),
+            'driver' => 'monolog',
+            'handler' => JakartaRotatingLogHandler::class,
             'level' => env('LOG_LEVEL', 'debug'),
-            'max_files' => env('LOG_DAILY_DAYS', 14),
-            'replace_placeholders' => true,
+            'with' => [
+                'filename' => storage_path('logs/laravel.log'),
+                'maxFiles' => env('LOG_DAILY_DAYS', 14),
+            ],
+            'processors' => [PsrLogMessageProcessor::class],
+        ],
+
+        'otp' => [
+            'driver' => 'monolog',
+            'handler' => JakartaRotatingLogHandler::class,
+            'level' => 'info',
+            'with' => [
+                'filename' => storage_path('logs/otp/otp.log'),
+                'maxFiles' => env('OTP_LOG_DAILY_DAYS', 3),
+                'filePermission' => 0600,
+            ],
         ],
 
         'monthly' => [

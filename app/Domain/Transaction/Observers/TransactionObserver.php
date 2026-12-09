@@ -5,6 +5,7 @@ namespace App\Domain\Transaction\Observers;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Services\TransactionEventStreamer;
 use App\Domain\Transaction\Services\TransactionMetricService;
+use Illuminate\Support\Facades\DB;
 
 class TransactionObserver
 {
@@ -14,7 +15,7 @@ class TransactionObserver
     public function created(Transaction $transaction): void
     {
         app(TransactionMetricService::class)->recordCreated($transaction);
-        app(TransactionEventStreamer::class)->broadcast($transaction, 'created');
+        DB::afterCommit(fn () => app(TransactionEventStreamer::class)->broadcast($transaction, 'created'));
     }
 
     /**

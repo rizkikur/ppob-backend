@@ -7,6 +7,7 @@ use App\Domain\Admin\Models\Admin;
 use App\Domain\Partner\Models\Partner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class AdminApiKeyRotationTest extends TestCase
@@ -14,6 +15,7 @@ class AdminApiKeyRotationTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private Partner $partner;
 
     protected function setUp(): void
@@ -21,10 +23,10 @@ class AdminApiKeyRotationTest extends TestCase
         parent::setUp();
 
         $this->admin = Admin::create([
-            'name' => 'Ops Officer',
-            'email' => 'ops@ppob.test',
+            'name' => 'Super Admin',
+            'email' => 'super@ppob.test',
             'password' => Hash::make('secretpass123'),
-            'role' => AdminRole::OPS_ADMIN,
+            'role' => AdminRole::SUPER_ADMIN,
             'is_active' => true,
         ]);
 
@@ -44,6 +46,33 @@ class AdminApiKeyRotationTest extends TestCase
         // Without password confirmation, it should redirect to confirm-password form
         $response = $this->post("/admin/partners/{$this->partner->id}/rotate-api-secret");
         $response->assertRedirect('/admin/confirm-password');
+    }
+
+    #[DataProvider('restrictedRoles')]
+    public function test_non_super_admin_cannot_access_partner_management_even_with_password_confirmation(AdminRole $role): void
+    {
+        $this->admin->role = $role;
+        $this->actingAs($this->admin, 'admin');
+        $this->post('/admin/confirm-password', ['password' => 'secretpass123'])->assertSessionHasNoErrors();
+
+        $this->get(route('admin.partners.index'))->assertForbidden();
+        $this->post(route('admin.partners.store'))->assertForbidden();
+        $this->post(route('admin.partners.adjust_balance', $this->partner))->assertForbidden();
+        $this->post(route('admin.partners.rotate_key', $this->partner))->assertForbidden();
+        $this->post(route('admin.partners.rotate_secret', $this->partner))->assertForbidden();
+        $this->assertDatabaseHas('partners', [
+            'id' => $this->partner->id,
+            'api_key' => $this->partner->api_key,
+            'secret' => $this->partner->secret,
+        ]);
+    }
+
+    public static function restrictedRoles(): array
+    {
+        return [
+            'operations' => [AdminRole::OPS_ADMIN],
+            'finance' => [AdminRole::FINANCE_ADMIN],
+        ];
     }
 
     public function test_confirmed_admin_can_rotate_secret_and_receives_one_time_secret(): void

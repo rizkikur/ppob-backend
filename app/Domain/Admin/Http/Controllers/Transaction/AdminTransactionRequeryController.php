@@ -2,6 +2,7 @@
 
 namespace App\Domain\Admin\Http\Controllers\Transaction;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Services\AdminTransactionManagementService;
 use App\Domain\Transaction\Models\Transaction;
@@ -11,6 +12,8 @@ use Illuminate\Http\Request;
 
 class AdminTransactionRequeryController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminTransactionManagementService $transactionService
     ) {}
@@ -26,16 +29,21 @@ class AdminTransactionRequeryController extends Controller
         try {
             $result = $this->transactionService->requeryProvider($transaction, $admin);
 
-            $statusText = strtoupper($result['status'] ?? 'UNKNOWN');
-            $refText = $result['provider_ref'] ?? '-';
+            $message = match ($result['status'] ?? null) {
+                'success' => 'Supplier mengonfirmasi transaksi berhasil.',
+                'failed' => 'Supplier mengonfirmasi transaksi gagal.',
+                default => 'Supplier belum mengonfirmasi status akhir transaksi.',
+            };
 
             return redirect()
-                ->route('admin.transactions.show', $transaction)
-                ->with('success', "Requery ke provider sukses. Status Upstream: {$statusText} (Ref: {$refText}).");
+                ->route($this->adminRoute('admin.transactions.show'), $transaction)
+                ->with('success', $message);
         } catch (\Throwable $e) {
+            report($e);
+
             return redirect()
-                ->route('admin.transactions.show', $transaction)
-                ->with('error', "Gagal melakukan requery ke provider: {$e->getMessage()}");
+                ->route($this->adminRoute('admin.transactions.show'), $transaction)
+                ->with('error', 'Status transaksi belum bisa dicek ke supplier. Coba lagi nanti.');
         }
     }
 }

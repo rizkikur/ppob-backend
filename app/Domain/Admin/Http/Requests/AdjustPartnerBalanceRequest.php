@@ -8,7 +8,7 @@ class AdjustPartnerBalanceRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return auth('admin')->check();
+        return $this->user('admin')?->can('manage-partners') ?? false;
     }
 
     public function rules(): array

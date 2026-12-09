@@ -9,11 +9,27 @@ use Illuminate\View\View;
 
 class ConfirmPasswordController extends Controller
 {
+    private function isV2Context(): bool
+    {
+        foreach ([(string) session('url.intended', ''), (string) url()->previous()] as $url) {
+            $path = (string) parse_url($url, PHP_URL_PATH);
+            if ($path !== '' && (str_contains($path, '/v2/') || str_ends_with($path, '/v2'))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Show password confirmation prompt.
      */
     public function showConfirmForm(): View
     {
+        if ($this->isV2Context() && view()->exists('admin.v2.auth.confirm-password')) {
+            return view('admin.v2.auth.confirm-password');
+        }
+
         return view('admin.auth.confirm-password');
     }
 
@@ -22,8 +38,13 @@ class ConfirmPasswordController extends Controller
      */
     public function confirm(ConfirmAdminPasswordRequest $request): RedirectResponse
     {
+        $isV2 = $this->isV2Context();
         $request->session()->put('auth.password_confirmed_at', time());
 
-        return redirect()->intended(route('admin.dashboard'));
+        $fallback = $isV2
+            ? route('admin.v2.dashboard')
+            : route('admin.dashboard');
+
+        return redirect()->intended($fallback);
     }
 }

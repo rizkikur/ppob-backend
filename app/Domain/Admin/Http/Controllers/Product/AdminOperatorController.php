@@ -37,7 +37,7 @@ class AdminOperatorController extends Controller
                 'is_active',
                 'created_at',
             ])
-            ->with(['category' => fn ($q) => $q->select(['id', 'name', 'slug'])])
+            ->with(['category' => fn ($q) => $q->select(['id', 'name', 'code'])])
             ->withCount('products');
 
         if ($request->filled('search')) {
@@ -165,6 +165,7 @@ class AdminOperatorController extends Controller
 
         if ($detected) {
             $detected->loadMissing('category');
+
             return response()->json([
                 'success' => true,
                 'detected' => true,
@@ -189,7 +190,7 @@ class AdminOperatorController extends Controller
     /**
      * Helper to parse comma/newline/space separated string or array of prefixes into clean array.
      *
-     * @param string|array<int, string>|null $prefixesInput
+     * @param  string|array<int, string>|null  $prefixesInput
      * @return array<int, string>|null
      */
     private function parsePrefixes(string|array|null $prefixesInput): ?array
@@ -199,7 +200,8 @@ class AdminOperatorController extends Controller
         }
 
         if (is_array($prefixesInput)) {
-            $filtered = array_values(array_filter(array_map('trim', $prefixesInput), fn($p) => $p !== ''));
+            $filtered = array_values(array_filter(array_map('trim', $prefixesInput), fn ($p) => $p !== ''));
+
             return ! empty($filtered) ? $filtered : null;
         }
 
@@ -208,7 +210,7 @@ class AdminOperatorController extends Controller
             return null;
         }
 
-        $filtered = array_values(array_filter(array_map('trim', $items), fn($p) => $p !== ''));
+        $filtered = array_values(array_filter(array_map('trim', $items), fn ($p) => $p !== ''));
 
         return ! empty($filtered) ? $filtered : null;
     }

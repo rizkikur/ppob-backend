@@ -3,11 +3,14 @@
 namespace App\Providers;
 
 use App\Domain\Admin\Models\Admin;
+use App\Domain\Admin\View\Composers\DashboardV2Composer;
+use App\Domain\Admin\View\Composers\ProductsV2Composer;
 use App\Domain\Shared\Http\ApiResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        View::composer('admin.v2.dashboard.index', DashboardV2Composer::class);
+        View::composer('admin.v2.products.index', ProductsV2Composer::class);
+
         RateLimiter::for('admin-login', function (Request $request) {
             return Limit::perMinutes(5, 5)
                 ->by($request->ip())
@@ -108,6 +114,10 @@ class AppServiceProvider extends ServiceProvider
             return $admin instanceof Admin && ($admin->isSuperAdmin() || $admin->isFinance());
         });
 
+        Gate::define('manage-promos', function ($admin) {
+            return $admin instanceof Admin && ($admin->isSuperAdmin() || $admin->isFinance());
+        });
+
         Gate::define('manage-admins', function ($admin) {
             return $admin instanceof Admin && $admin->isSuperAdmin();
         });
@@ -129,6 +139,10 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Gate::define('view-audit-logs', function ($admin) {
+            return $admin instanceof Admin;
+        });
+
+        Gate::define('view-traffic-monitoring', function ($admin) {
             return $admin instanceof Admin;
         });
     }

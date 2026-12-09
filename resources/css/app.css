@@ -8,4 +8,155 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Stitch V2 Font Families */
+    --font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-headline: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-title: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-label: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Stitch V2 Semantic Colors (mapped to Light/Dark CSS variables) */
+    --color-primary: var(--st-primary, #0F766E);
+    --color-on-primary: var(--st-on-primary, #FFFFFF);
+    --color-primary-container: var(--st-primary-container, #D6F8F2);
+    --color-on-primary-container: var(--st-on-primary-container, #00201D);
+
+    --color-accent: var(--st-accent, #F59E0B);
+    --color-on-accent: var(--st-on-accent, #0F172A);
+    --color-accent-container: var(--st-accent-container, #FEF3C7);
+    --color-on-accent-container: var(--st-on-accent-container, #78350F);
+
+    --color-surface: var(--st-surface, #F8FAFC);
+    --color-on-surface: var(--st-on-surface, #0F172A);
+    --color-surface-card: var(--st-surface-card, #FFFFFF);
+    --color-on-surface-variant: var(--st-on-surface-variant, #475569);
+    --color-surface-container: var(--st-surface-container, #F1F5F9);
+
+    --color-outline: var(--st-outline, #CBD5E1);
+    --color-outline-variant: var(--st-outline-variant, #E2E8F0);
+
+    --color-success: var(--st-success, #15803D);
+    --color-on-success: var(--st-on-success, #FFFFFF);
+    --color-success-container: var(--st-success-container, #DCFCE7);
+    --color-on-success-container: var(--st-on-success-container, #14532D);
+
+    --color-error: var(--st-error, #DC2626);
+    --color-on-error: var(--st-on-error, #FFFFFF);
+    --color-error-container: var(--st-error-container, #FEE2E2);
+    --color-on-error-container: var(--st-on-error-container, #7F1D1D);
+
+    /* Stitch V2 Gutter Spacing */
+    --spacing-gutter-xs: 4px;
+    --spacing-gutter-sm: 8px;
+    --spacing-gutter-md: 12px;
+    --spacing-gutter-lg: 16px;
+    --spacing-gutter-xl: 24px;
+}
+
+html.admin-theme {
+    scrollbar-color: #64748b #0b0f19;
+
+    /* Stitch Web Dark Mode Surface & Slate Overrides (Admin V1) */
+    --color-slate-950: #0b0f19;
+    --color-slate-900: #151d2e;
+    --color-slate-800: #222f43;
+    --color-slate-700: #334155;
+    --color-slate-500: #64748b;
+    --color-slate-400: #94a3b8;
+    --color-slate-300: #cbd5e1;
+    --color-slate-100: #f8fafc;
+
+    /* Stitch Web Dark Mode Blue Primary (replaces V1 Indigo) */
+    --color-indigo-300: #adc6ff;
+    --color-indigo-400: #7aa7ff;
+    --color-indigo-500: #4d8eff;
+    --color-indigo-600: #2563eb;
+    --color-indigo-700: #1d4ed8;
+
+    /* Stitch Web Dark Mode Emerald Accent */
+    --color-emerald-400: #4edea3;
+}
+
+/* Stitch V2 Light Mode (Default) & Dark Mode Token Overrides */
+html[data-admin-ui="v2"] {
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --st-primary: #0F766E;
+    --st-on-primary: #FFFFFF;
+    --st-primary-container: #D6F8F2;
+    --st-on-primary-container: #00201D;
+    --st-accent: #F59E0B;
+    --st-on-accent: #0F172A;
+    --st-accent-container: #FEF3C7;
+    --st-on-accent-container: #78350F;
+    --st-surface: #F8FAFC;
+    --st-on-surface: #0F172A;
+    --st-surface-card: #FFFFFF;
+    --st-on-surface-variant: #475569;
+    --st-surface-container: #F1F5F9;
+    --st-outline: #CBD5E1;
+    --st-outline-variant: #E2E8F0;
+    --st-success: #15803D;
+    --st-on-success: #FFFFFF;
+    --st-success-container: #DCFCE7;
+    --st-on-success-container: #14532D;
+    --st-error: #DC2626;
+    --st-on-error: #FFFFFF;
+    --st-error-container: #FEE2E2;
+    --st-on-error-container: #7F1D1D;
+}
+
+html[data-admin-ui="v2"].dark {
+    --st-primary: #4d8eff;
+    --st-on-primary: #ffffff;
+    --st-primary-container: #1b253b;
+    --st-on-primary-container: #adc6ff;
+    --st-accent: #fbbf24;
+    --st-on-accent: #1c1400;
+    --st-accent-container: #151d2e;
+    --st-on-accent-container: #e5e7eb;
+    --st-surface: #0b0f19;
+    --st-on-surface: #f8fafc;
+    --st-surface-card: #151d2e;
+    --st-on-surface-variant: #94a3b8;
+    --st-surface-container: #111827;
+    --st-outline: #64748b;
+    --st-outline-variant: #222f43;
+    --st-success: #4edea3;
+    --st-on-success: #003824;
+    --st-success-container: #112a26;
+    --st-on-success-container: #4edea3;
+    --st-error: #ffb4ab;
+    --st-on-error: #690005;
+    --st-error-container: #93000a;
+    --st-on-error-container: #ffdad6;
+}
+
+/* Stitch Typography Scale */
+@layer utilities {
+    .text-display-lg { font-size: 36px; line-height: 44px; letter-spacing: -0.5px; font-weight: 700; }
+    .text-headline-lg { font-size: 24px; line-height: 30px; letter-spacing: -0.3px; font-weight: 700; }
+    .text-headline-md { font-size: 20px; line-height: 26px; letter-spacing: -0.2px; font-weight: 600; }
+    .text-title-md { font-size: 18px; line-height: 24px; letter-spacing: -0.1px; font-weight: 600; }
+    .text-body-lg { font-size: 18px; line-height: 26px; font-weight: 400; }
+    .text-body-md { font-size: 16px; line-height: 24px; font-weight: 400; }
+    .text-label-lg { font-size: 16px; line-height: 20px; font-weight: 600; }
+    .text-label-md { font-size: 14px; line-height: 18px; font-weight: 500; }
+    .text-label-sm { font-size: 12px; line-height: 16px; letter-spacing: 0.1px; font-weight: 500; }
+    .text-mono-md { font-size: 14px; line-height: 20px; font-weight: 500; }
+}
+
+.material-symbols-outlined {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    line-height: 1 !important;
+    box-sizing: content-box;
+    overflow: hidden;
+    white-space: nowrap;
+    direction: ltr;
+    vertical-align: middle;
 }

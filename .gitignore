@@ -3,6 +3,10 @@
 .env
 .env.backup
 .env.production
+.env.staging
+.env.qa-development
+.env.qa-mlink
+.env.qa-routing
 .phpactor.json
 .phpunit.result.cache
 /.codex

@@ -2,7 +2,9 @@
 
 namespace App\Domain\Transaction\Jobs;
 
+use App\Domain\Ppob\Drivers\SandboxDriver;
 use App\Domain\Ppob\Services\PpobService;
+use App\Domain\Ppob\Services\ProviderErrorMappingService;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Services\TransactionService;
 use Illuminate\Bus\Queueable;
@@ -10,6 +12,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Job untuk polling status transaksi ke provider (untuk provider async).
@@ -22,18 +25,28 @@ class CheckTransactionStatusJob implements ShouldQueue
 
     public int $timeout = 30;
 
-    public function __construct(public readonly Transaction $transaction) {}
+    public bool $sandboxCallback = false;
+
+    public function __construct(public readonly Transaction $transaction, public readonly ?string $lookupRef = null, bool $sandboxCallback = false)
+    {
+        $this->sandboxCallback = $sandboxCallback;
+    }
 
     public function handle(PpobService $ppobService, TransactionService $transactionService): void
     {
         /** @var Transaction|null $tx */
-        $tx = $this->transaction->fresh(['product.provider', 'user']);
+        $tx = $this->transaction->fresh(['product.provider', 'supplier', 'user']);
         if (! $tx || $tx->status !== Transaction::STATUS_PROCESSING) {
+            return;
+        }
+        if ($this->sandboxCallback && (! SandboxDriver::enabled() || $tx->supplier?->code !== SandboxDriver::PROVIDER_CODE)) {
             return;
         }
 
         try {
-            $result = $ppobService->checkStatus($tx->product, (string) $tx->provider_ref);
+            $result = $this->sandboxCallback
+                ? app(SandboxDriver::class)->callbackResult($tx)
+                : $ppobService->checkStatus($tx->product, $this->lookupRef ?? (string) $tx->provider_ref, $tx->supplier);
 
             $status = $result['status'] ?? 'pending';
 
@@ -44,9 +57,9 @@ class CheckTransactionStatusJob implements ShouldQueue
                     $result['raw'] ?? $result
                 );
             } elseif ($status === 'failed') {
-                $supplier = $tx->supplier_id ? \App\Domain\Product\Models\Provider::find($tx->supplier_id) : $tx->product->provider;
+                $supplier = $tx->supplier ?? $tx->product->provider;
                 $upstreamRc = $result['code'] ?? $result['response_code'] ?? $result['rc'] ?? null;
-                $resolvedError = app(\App\Domain\Ppob\Services\ProviderErrorMappingService::class)->resolve(
+                $resolvedError = app(ProviderErrorMappingService::class)->resolve(
                     $supplier,
                     $upstreamRc,
                     $result['message'] ?? 'Provider transaction failed'
@@ -86,6 +99,6 @@ class CheckTransactionStatusJob implements ShouldQueue
         // Jika 5 kali percobaan polling selesai dan status upstream masih belum sukses/gagal,
         // pertahankan status PROCESSING agar admin dapat melakukan 'Re-query Upstream'
         // atau menunggu penyelesaian webhook/rekonsiliasi resmi dari provider tanpa refund prematur.
-        \Illuminate\Support\Facades\Log::warning("Polling status 5x selesai untuk transaksi #{$this->transaction->id}, transaksi tetap PROCESSING: {$exception->getMessage()}");
+        Log::warning("Polling status 5x selesai untuk transaksi #{$this->transaction->id}, transaksi tetap PROCESSING: {$exception->getMessage()}");
     }
 }

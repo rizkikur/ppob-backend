@@ -4,11 +4,14 @@ namespace App\Domain\Ppob\Services;
 
 use App\Domain\Partner\Models\Partner;
 use App\Domain\Partner\Models\PartnerRoutingRule;
+use App\Domain\Ppob\Drivers\SandboxDriver;
 use App\Domain\Ppob\DTOs\ResolvedRoute;
 use App\Domain\Ppob\Models\ProductSupplierRoute;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Shared\Exceptions\BusinessException;
+use App\Domain\Shared\Services\OperationalAlertService;
+use App\Domain\Shared\ValueObjects\Money;
 use Illuminate\Support\Collection;
 
 /**
@@ -30,7 +33,7 @@ class SupplierRoutingService
      *
      * @throws BusinessException jika tidak ada supplier yang tersedia
      */
-    public function resolve(Product $product, ?Partner $partner = null, ?\App\Domain\Shared\ValueObjects\Money $maxAllowedCost = null): ResolvedRoute
+    public function resolve(Product $product, ?Partner $partner = null, ?Money $maxAllowedCost = null): ResolvedRoute
     {
         $product->loadMissing(['provider', 'category']);
 
@@ -59,8 +62,10 @@ class SupplierRoutingService
         // 3. Tentukan preferred provider (supplier utama)
         $preferredProvider = null;
         if ($preferredProviderId) {
-            $preferredProvider = $candidates->firstWhere('id', $preferredProviderId)
-                ?? Provider::where('id', $preferredProviderId)->where('is_active', true)->first();
+            $preferredProvider = $candidates->firstWhere('id', $preferredProviderId);
+            if (! $preferredProvider && ! SandboxDriver::localRoutingQa()) {
+                $preferredProvider = Provider::where('id', $preferredProviderId)->where('is_active', true)->first();
+            }
         }
 
         if (! $preferredProvider) {
@@ -95,13 +100,14 @@ class SupplierRoutingService
         // Guard 2: Kebijakan klien / mitra (ADR-004)
         if ($product->allow_failover === false || ! $allowFailover || $failoverPolicy === PartnerRoutingRule::POLICY_NONE) {
             try {
-                app(\App\Domain\Shared\Services\OperationalAlertService::class)->notifyRoutingExhausted(
+                app(OperationalAlertService::class)->notifyRoutingExhausted(
                     $product->sku_code,
                     $product->name,
                     $preferredProvider->name,
                     'Failover dinonaktifkan oleh kebijakan produk atau preferensi klien.'
                 );
-            } catch (\Throwable) {}
+            } catch (\Throwable) {
+            }
 
             throw BusinessException::providerUnavailable($preferredProvider->name);
         }
@@ -111,13 +117,14 @@ class SupplierRoutingService
 
         if (! $backupProvider) {
             try {
-                app(\App\Domain\Shared\Services\OperationalAlertService::class)->notifyRoutingExhausted(
+                app(OperationalAlertService::class)->notifyRoutingExhausted(
                     $product->sku_code,
                     $product->name,
                     $preferredProvider->name,
                     'Seluruh supplier cadangan/failover tidak tersedia atau biaya melebihi harga jual.'
                 );
-            } catch (\Throwable) {}
+            } catch (\Throwable) {
+            }
 
             throw BusinessException::providerUnavailable($preferredProvider->name);
         }
@@ -160,8 +167,17 @@ class SupplierRoutingService
             })
             ->filter(fn (?Provider $provider) => $provider && $provider->is_active);
 
+        $expectedCode = null;
+        if (SandboxDriver::localRoutingQa()) {
+            $expectedCode = array_key_exists($product->sku_code, config('ppob.sandbox.products'))
+                ? SandboxDriver::PROVIDER_CODE
+                : 'mlink';
+            $providers = $providers->where('code', $expectedCode);
+        }
+
         // Jika belum ada pemetaan di product_supplier_routes, gunakan provider default produk
-        if ($providers->isEmpty() && $product->provider && $product->provider->is_active) {
+        if ($providers->isEmpty() && $product->provider?->is_active
+            && ($expectedCode === null || $product->provider->code === $expectedCode)) {
             $defaultProvider = $product->provider;
             $defaultProvider->route_cost_cents = $product->base_price_cents?->toCents();
 
@@ -204,7 +220,7 @@ class SupplierRoutingService
         Collection $candidates,
         Provider $failedProvider,
         string $policy,
-        ?\App\Domain\Shared\ValueObjects\Money $maxAllowedCost = null
+        ?Money $maxAllowedCost = null
     ): ?Provider {
         // Kandidat dari rute produk yang berbeda dengan supplier yang gagal
         $remainingCandidates = $candidates->reject(fn (Provider $p) => $p->id === $failedProvider->id);
@@ -223,7 +239,7 @@ class SupplierRoutingService
         }
 
         // Jika policy 'any', cari provider aktif lain di sistem yang memiliki driver kompatibel
-        if ($policy === PartnerRoutingRule::POLICY_ANY && $product->provider) {
+        if ($policy === PartnerRoutingRule::POLICY_ANY && $product->provider && ! SandboxDriver::localRoutingQa()) {
             $fallbackProviders = Provider::where('is_active', true)
                 ->where('id', '!=', $failedProvider->id)
                 ->where('driver', $product->provider->driver)
@@ -245,6 +261,10 @@ class SupplierRoutingService
      */
     public function isProviderAvailable(Provider $provider): bool
     {
+        if (! SandboxDriver::allows($provider->driver)) {
+            return false;
+        }
+
         if (! $provider->is_active) {
             return false;
         }

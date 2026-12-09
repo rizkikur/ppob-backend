@@ -22,10 +22,15 @@ class AdminDashboardTest extends TestCase
     use RefreshDatabase;
 
     private Admin $superAdmin;
+
     private Admin $opsAdmin;
+
     private Admin $financeAdmin;
+
     private User $user;
+
     private Product $product;
+
     private Provider $provider;
 
     protected function setUp(): void
@@ -109,8 +114,9 @@ class AdminDashboardTest extends TestCase
         $response = $this->get('/admin/dashboard');
 
         $response->assertStatus(200);
-        $response->assertSee('Monitoring Operasional Realtime');
-        $response->assertSee('GMV Hari Ini');
+        $response->assertSee('Antrean kerja');
+        $response->assertSee(route('admin.transactions.index', ['status' => 'processing']));
+        $response->assertSeeText('GMV');
         $response->assertSee('Volume Transaksi');
         $response->assertSee('Status Provider dan Circuit Breaker');
         $response->assertSee('Digiflazz');

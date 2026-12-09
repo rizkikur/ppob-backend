@@ -25,6 +25,18 @@ class ProductResource extends JsonResource
             'product_type' => $this->product_type,
             'sell_price' => $this->sellPrice?->toCents(),
             'sell_price_display' => $this->sellPrice?->format(),
+            'base_amount' => $this->base_price_cents?->toCents() ?? 0,
+            'open_amount' => $this->resource->isOpenAmount(),
+            'min_amount' => $this->resource->isOpenAmount() ? Product::OPEN_AMOUNT_MIN_CENTS : null,
+            'max_amount' => $this->resource->isOpenAmount() ? Product::OPEN_AMOUNT_MAX_CENTS : null,
+            'admin_fee' => $this->resource->isOpenAmount()
+                ? $this->resource->openAmountFee()->toCents()
+                : ($this->admin_fee_cents?->toCents() ?? 0),
+            'admin_fee_display' => $this->resource->isOpenAmount()
+                ? $this->resource->openAmountFee()->format()
+                : ($this->admin_fee_cents?->format() ?? 'Rp 0'),
+            'provider_code' => $this->relationLoaded('provider') ? $this->provider?->code : null,
+            'operator_code' => $this->relationLoaded('operator') ? $this->operator?->code : null,
             'provider' => $this->relationLoaded('provider') ? $this->provider?->name : null,
             'category' => $this->relationLoaded('category') && $this->category ? new CategoryResource($this->category) : null,
             'is_active' => $this->is_active,

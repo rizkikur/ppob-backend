@@ -76,7 +76,7 @@ class AuthService
         });
 
         // Kirim OTP registrasi
-        $this->otpService->send($user->phone, 'register');
+        $this->otpService->send($user->phone, 'register', $user->name);
 
         return $user;
     }
@@ -101,6 +101,15 @@ class AuthService
         ];
     }
 
+    private function findUserByPhone(string $phone): ?User
+    {
+        $digits = preg_replace('/[^0-9]/', '', $phone);
+        $withZero = '0'.(str_starts_with($digits, '62') ? substr($digits, 2) : $digits);
+        $withPlus = '+62'.(str_starts_with($digits, '62') ? substr($digits, 2) : (str_starts_with($digits, '0') ? substr($digits, 1) : $digits));
+
+        return User::whereIn('phone', [$phone, $withZero, $withPlus])->first();
+    }
+
     /**
      * Kirim OTP untuk login.
      *
@@ -108,13 +117,13 @@ class AuthService
      */
     public function requestLoginOtp(string $phone): void
     {
-        $user = User::where('phone', $phone)->first();
+        $user = $this->findUserByPhone($phone);
 
         if (! $user || ! $user->is_active || ! $user->is_verified) {
             throw new UserNotFoundException('Akun tidak ditemukan atau belum diverifikasi.');
         }
 
-        $this->otpService->send($phone, 'login');
+        $this->otpService->send($phone, 'login', $user->name);
     }
 
     /**
@@ -128,7 +137,11 @@ class AuthService
     {
         $this->otpService->verify($phone, $code, 'login');
 
-        $user = User::where('phone', $phone)->firstOrFail();
+        $user = $this->findUserByPhone($phone);
+
+        if (! $user || ! $user->is_verified) {
+            throw new UserNotFoundException('Nomor telepon belum terdaftar atau belum diverifikasi.');
+        }
 
         if (! $user->is_active) {
             throw new UserNotFoundException('Akun Anda telah dinonaktifkan.');

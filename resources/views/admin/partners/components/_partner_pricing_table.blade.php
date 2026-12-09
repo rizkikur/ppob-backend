@@ -72,7 +72,7 @@
                                     </button>
                                     @if($prod)
                                         <form action="{{ route('admin.partners.pricing.destroy', [$partner, $prod]) }}" method="POST" class="inline"
-                                              onsubmit="return confirm('Hapus harga khusus untuk {{ $prod->name }}? Mitra akan kembali menggunakan harga default tier.');">
+                                              data-admin-confirm="Hapus harga khusus untuk {{ $prod->name }}? Mitra akan kembali menggunakan harga default tier.">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit"

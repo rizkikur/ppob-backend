@@ -55,10 +55,10 @@ final class Money implements JsonSerializable, Stringable
         return $this->amount / 100;
     }
 
-    /** Format tampilan rupiah: "Rp 10.000,00" */
+    /** Format tampilan rupiah: "Rp. 10.000" (aturan baku FillBill tanpa ,00) */
     public function format(): string
     {
-        return 'Rp '.number_format($this->toRupiah(), 2, ',', '.');
+        return 'Rp. '.number_format($this->toRupiah(), 0, ',', '.');
     }
 
     /** Tambah dengan Money lain */

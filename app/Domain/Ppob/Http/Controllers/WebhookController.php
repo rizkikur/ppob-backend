@@ -4,6 +4,8 @@ namespace App\Domain\Ppob\Http\Controllers;
 
 use App\Domain\Ppob\Models\ProcessedWebhookEvent;
 use App\Domain\Ppob\Services\PpobService;
+use App\Domain\Ppob\Services\SupplierLoggerService;
+use App\Domain\Product\Models\Provider;
 use App\Domain\Shared\Http\ApiController;
 use App\Domain\Shared\Http\ApiResponse;
 use App\Domain\Transaction\Models\Transaction;
@@ -12,6 +14,7 @@ use App\Domain\Wallet\Http\Resources\TopupResource;
 use App\Domain\Wallet\Services\TopupService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Controller untuk menerima callback/webhook dari provider PPOB dan payment gateway wallet.
@@ -24,7 +27,9 @@ use Illuminate\Http\Request;
 class WebhookController extends ApiController
 {
     protected ?TopupService $topupService;
+
     protected ?PpobService $ppobService;
+
     protected ?TransactionService $transactionService;
 
     public function __construct(
@@ -39,10 +44,70 @@ class WebhookController extends ApiController
 
     public function ppobCallback(Request $request): JsonResponse
     {
-        $signature = $request->header('X-Signature');
-        $timestamp = $request->header('X-Timestamp');
         $eventId = $request->header('X-Event-Id') ?? $request->input('event_id');
         $source = $request->header('X-Provider') ?? $request->input('source') ?? $request->input('provider') ?? 'pln';
+        $error = $this->validatePpobCallback($request, (string) $source);
+        if ($error !== null) {
+            return $error;
+        }
+
+        if (! $eventId) {
+            return ApiResponse::validationError(
+                ['event_id' => ['Field event_id wajib diisi']],
+                'Event ID wajib disertakan'
+            );
+        }
+
+        $tx = DB::transaction(function () use ($request, $eventId, $source): Transaction|false|null {
+            $event = ProcessedWebhookEvent::query()->createOrFirst(['event_id' => $eventId], [
+                'source' => (string) $source,
+                'event_type' => (string) ($request->input('event_type') ?? 'transaction.status_update'),
+                'payload' => $request->all(),
+                'processed_at' => now(),
+            ]);
+
+            if (! $event->wasRecentlyCreated) {
+                return false;
+            }
+
+            return $this->updateTransactionFromCallback($request, (string) $source);
+        });
+
+        if ($tx === false) {
+            return ApiResponse::conflict(
+                'WEBHOOK_DUPLICATE',
+                'Event webhook sudah diproses sebelumnya'
+            );
+        }
+
+        $response = ApiResponse::success(['message' => 'Webhook berhasil diproses']);
+
+        SupplierLoggerService::logCallback(
+            (string) $source,
+            '/'.ltrim($request->path(), '/'),
+            $request->all(),
+            $response->getStatusCode(),
+            $eventId,
+            $tx?->id,
+            $response->getData(true)
+        );
+
+        return $response;
+    }
+
+    private function validatePpobCallback(Request $request, string $source): ?JsonResponse
+    {
+        $signature = $request->header('X-Signature');
+        $timestamp = $request->header('X-Timestamp');
+        $sourceProvider = Provider::query()->where('code', $source)->first();
+        $allowedIps = $sourceProvider?->config['callback_allowed_ips'] ?? [];
+        if ($allowedIps !== [] && ! in_array($request->ip(), $allowedIps, true)) {
+            return ApiResponse::error('WEBHOOK_IP_DENIED', 'Alamat sumber callback tidak diizinkan.', 403);
+        }
+
+        if (in_array(strtolower($source), ['mlink', 'mlink_gateway'], true)) {
+            return ApiResponse::error('WEBHOOK_PROVIDER_ROUTE_INVALID', 'Gunakan endpoint callback M-Link', 422);
+        }
 
         // ── 1. Validasi X-Signature (HMAC-SHA256) ──────────────────────────────
         if (! $signature) {
@@ -56,7 +121,7 @@ class WebhookController extends ApiController
         $ppob = $this->ppobService ?? app(PpobService::class);
         $rawBody = $request->getContent();
 
-        if (! $ppob->verifyWebhook((string) $source, $rawBody, $signature)) {
+        if (! $ppob->verifyWebhook($source, $rawBody, $signature)) {
             return ApiResponse::error(
                 'WEBHOOK_SIGNATURE_INVALID',
                 'Signature webhook tidak valid',
@@ -73,30 +138,25 @@ class WebhookController extends ApiController
             );
         }
 
-        // ── 3. Validasi & Idempotency event_id ──────────────────────────────────
-        if (! $eventId) {
-            return ApiResponse::validationError(
-                ['event_id' => ['Field event_id wajib diisi']],
-                'Event ID wajib disertakan'
-            );
-        }
+        return null;
+    }
 
-        if (ProcessedWebhookEvent::where('event_id', $eventId)->exists()) {
-            return ApiResponse::conflict(
-                'WEBHOOK_DUPLICATE',
-                'Event webhook sudah diproses sebelumnya'
-            );
-        }
-
+    private function updateTransactionFromCallback(Request $request, string $source): ?Transaction
+    {
         // ── 4. Update status transaksi jika ada referensi ───────────────────────
         $txId = $request->input('transaction_id') ?? $request->input('order_id');
         $providerRef = $request->input('provider_ref');
 
+        $transactions = Transaction::query()->where(function ($query) use ($source): void {
+            $query->whereHas('supplier', fn ($supplier) => $supplier->where('code', $source))
+                ->orWhere(fn ($legacy) => $legacy->whereNull('supplier_id')
+                    ->whereHas('product.provider', fn ($provider) => $provider->where('code', $source)));
+        });
         $tx = null;
         if ($txId) {
-            $tx = Transaction::find($txId);
+            $tx = $transactions->find($txId);
         } elseif ($providerRef) {
-            $tx = Transaction::where('provider_ref', $providerRef)->first();
+            $tx = $transactions->where('provider_ref', $providerRef)->first();
         }
 
         if ($tx) {
@@ -114,16 +174,7 @@ class WebhookController extends ApiController
             }
         }
 
-        // ── 5. Simpan event yang sudah diproses ke database ─────────────────────
-        ProcessedWebhookEvent::create([
-            'event_id' => $eventId,
-            'source' => (string) $source,
-            'event_type' => (string) ($request->input('event_type') ?? 'transaction.status_update'),
-            'payload' => $request->all(),
-            'processed_at' => now(),
-        ]);
-
-        return ApiResponse::success(['message' => 'Webhook berhasil diproses']);
+        return $tx;
     }
 
     public function walletCallback(Request $request): JsonResponse
@@ -141,8 +192,8 @@ class WebhookController extends ApiController
 
     public function providerCallback(Request $request, string $slug): JsonResponse
     {
-        /** @var \App\Domain\Product\Models\Provider|null $provider */
-        $provider = \App\Domain\Product\Models\Provider::where('callback_slug', $slug)
+        /** @var Provider|null $provider */
+        $provider = Provider::where('callback_slug', $slug)
             ->orWhere('code', $slug)
             ->first();
 
@@ -162,10 +213,15 @@ class WebhookController extends ApiController
             );
         }
 
+        $allowedIps = $provider->config['callback_allowed_ips'] ?? [];
+        if ($allowedIps !== [] && ! in_array($request->ip(), $allowedIps, true)) {
+            return ApiResponse::error('WEBHOOK_IP_DENIED', 'Alamat sumber callback tidak diizinkan.', 403);
+        }
+
         // Jika driver memiliki custom webhook handler
         $driverClass = $provider->driver;
         if ($driverClass && ! str_contains($driverClass, '\\')) {
-            $driverClass = 'App\\Domain\\Ppob\\Drivers\\' . $driverClass;
+            $driverClass = 'App\\Domain\\Ppob\\Drivers\\'.$driverClass;
         }
         if ($driverClass && class_exists($driverClass) && method_exists($driverClass, 'handleWebhook')) {
             return app($driverClass)->handleWebhook($request, $provider);
@@ -173,6 +229,7 @@ class WebhookController extends ApiController
 
         // Generic PPOB webhook processing: injeksikan provider source
         $request->merge(['source' => $provider->code, 'provider' => $provider->code]);
+
         return $this->ppobCallback($request);
     }
 }

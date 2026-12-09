@@ -4,7 +4,10 @@ namespace App\Domain\Auth\Http\Controllers;
 
 use App\Domain\Auth\Exceptions\UserAlreadyExistsException;
 use App\Domain\Auth\Http\Requests\LogoutRequest;
+use App\Domain\Auth\Http\Requests\OtpVerifyRequest;
+use App\Domain\Auth\Http\Requests\RegisterRequest;
 use App\Domain\Auth\Http\Requests\SendOtpRequest;
+use App\Domain\Auth\Http\Requests\UpdateProfileRequest;
 use App\Domain\Auth\Http\Requests\VerifyOtpRequest;
 use App\Domain\Auth\Http\Resources\TokenResource;
 use App\Domain\Auth\Http\Resources\UserResource;
@@ -13,7 +16,6 @@ use App\Domain\Auth\Services\AuthService;
 use App\Domain\Shared\Http\ApiController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * Controller autentikasi — OTP, register, verify, login, logout, me.
@@ -45,10 +47,11 @@ class AuthController extends ApiController
         $purpose = $data['purpose'] ?? $data['type'] ?? 'login';
 
         if ($purpose === 'register') {
-            if (User::where('phone', $phone)->exists()) {
+            $registeredUser = User::where('phone', $phone)->first();
+            if ($registeredUser && ($registeredUser->is_verified || ! $registeredUser->is_active)) {
                 throw new UserAlreadyExistsException;
             }
-            $this->authService->getOtpService()->send($phone, 'register');
+            $this->authService->getOtpService()->send($phone, 'register', $registeredUser?->name);
         } else {
             // Untuk login: pastikan user ada dan aktif
             $this->authService->requestLoginOtp($phone);
@@ -61,15 +64,9 @@ class AuthController extends ApiController
      * POST /auth/register
      * Daftar user baru + kirim OTP verifikasi.
      */
-    public function register(Request $request): JsonResponse
+    public function register(RegisterRequest $request): JsonResponse
     {
-        $request->validate([
-            'phone' => ['required', 'string', 'regex:/^(\+62|0)8[0-9]{8,12}$/'],
-            'name' => ['required', 'string', 'max:100'],
-            'email' => ['sometimes', 'nullable', 'email', 'max:150'],
-        ]);
-
-        $user = $this->authService->register($request->only('phone', 'name', 'email'));
+        $user = $this->authService->register($request->validated());
 
         return $this->created([
             'message' => 'Akun berhasil dibuat. OTP telah dikirim ke WhatsApp Anda.',
@@ -104,19 +101,15 @@ class AuthController extends ApiController
     /**
      * POST /auth/otp/verify (OpenAPI compatibility)
      */
-    public function otpVerify(Request $request): JsonResponse
+    public function otpVerify(OtpVerifyRequest $request): JsonResponse
     {
-        $request->validate([
-            'phone' => ['required', 'string'],
-            'code' => ['required', 'string', 'size:6'],
-            'type' => ['sometimes', 'string', 'in:register,login'],
-        ]);
+        $data = $request->validated();
 
-        $type = $request->input('type', 'login');
+        $type = $data['type'] ?? 'login';
         if ($type === 'register') {
-            $result = $this->authService->verifyRegistration($request->input('phone'), $request->input('code'));
+            $result = $this->authService->verifyRegistration($data['phone'], $data['code']);
         } else {
-            $result = $this->authService->login($request->input('phone'), $request->input('code'));
+            $result = $this->authService->login($data['phone'], $data['code']);
         }
 
         return $this->success(new TokenResource($result));
@@ -146,22 +139,11 @@ class AuthController extends ApiController
      * PUT /auth/profile
      * Perbarui data profil user (nama & email).
      */
-    public function updateProfile(Request $request): JsonResponse
+    public function updateProfile(UpdateProfileRequest $request): JsonResponse
     {
         $user = $request->user();
 
-        $validated = $request->validate([
-            'name' => ['sometimes', 'string', 'max:100'],
-            'email' => [
-                'sometimes',
-                'nullable',
-                'email',
-                'max:150',
-                Rule::unique('users', 'email')->ignore($user->id),
-            ],
-        ]);
-
-        $user->update($validated);
+        $user->update($request->validated());
 
         return $this->success(
             new UserResource($user->fresh(['tier'])),

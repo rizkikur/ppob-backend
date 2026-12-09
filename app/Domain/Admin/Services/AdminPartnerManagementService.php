@@ -8,6 +8,7 @@ use App\Domain\Partner\Jobs\DeliverWebhookJob;
 use App\Domain\Partner\Models\Partner;
 use App\Domain\Partner\Models\PartnerLog;
 use App\Domain\Partner\Models\PartnerProductPrice;
+use App\Domain\Partner\Models\PartnerRoutingRule;
 use App\Domain\Partner\Models\WebhookDelivery;
 use App\Domain\Product\Models\Product;
 use App\Domain\Shared\ValueObjects\Money;
@@ -428,13 +429,13 @@ class AdminPartnerManagementService
     /**
      * Add or update partner routing & failover rule (ADR-004).
      */
-    public function addOrUpdateRoutingRule(Partner $partner, array $data, Admin $admin): \App\Domain\Partner\Models\PartnerRoutingRule
+    public function addOrUpdateRoutingRule(Partner $partner, array $data, Admin $admin): PartnerRoutingRule
     {
         return DB::transaction(function () use ($partner, $data, $admin) {
             $categoryCode = ! empty($data['category_code']) ? trim($data['category_code']) : null;
             $allowFailover = filter_var($data['allow_failover'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-            $rule = \App\Domain\Partner\Models\PartnerRoutingRule::updateOrCreate(
+            $rule = PartnerRoutingRule::updateOrCreate(
                 [
                     'partner_id' => $partner->id,
                     'category_code' => $categoryCode,
@@ -442,7 +443,7 @@ class AdminPartnerManagementService
                 [
                     'preferred_provider_id' => ! empty($data['preferred_provider_id']) ? (int) $data['preferred_provider_id'] : null,
                     'allow_failover' => $allowFailover,
-                    'failover_policy' => $data['failover_policy'] ?? \App\Domain\Partner\Models\PartnerRoutingRule::POLICY_NONE,
+                    'failover_policy' => $data['failover_policy'] ?? PartnerRoutingRule::POLICY_NONE,
                 ]
             );
 
@@ -456,7 +457,7 @@ class AdminPartnerManagementService
                     'allow_failover' => $rule->allow_failover,
                     'failover_policy' => $rule->failover_policy,
                 ],
-                reason: "Konfigurasi aturan routing & failover mitra {$partner->name} untuk kategori " . ($categoryCode ?? 'Semua Kategori (Global)')
+                reason: "Konfigurasi aturan routing & failover mitra {$partner->name} untuk kategori ".($categoryCode ?? 'Semua Kategori (Global)')
             );
 
             return $rule;
@@ -466,7 +467,7 @@ class AdminPartnerManagementService
     /**
      * Delete partner routing rule.
      */
-    public function deleteRoutingRule(Partner $partner, \App\Domain\Partner\Models\PartnerRoutingRule $rule, Admin $admin): void
+    public function deleteRoutingRule(Partner $partner, PartnerRoutingRule $rule, Admin $admin): void
     {
         DB::transaction(function () use ($partner, $rule, $admin) {
             $catCode = $rule->category_code ?? 'global';
@@ -520,7 +521,7 @@ class AdminPartnerManagementService
             'message' => 'PPOB Gateway Webhook Connectivity Test',
         ];
         $jsonPayload = json_encode($payload);
-        $secret = $partner->getCallbackSecretDecrypted() ?? '';
+        $secret = $partner->getCallbackSecretDecrypted();
         $signature = hash_hmac('sha256', $jsonPayload, $secret);
 
         $startTime = microtime(true);
@@ -547,7 +548,7 @@ class AdminPartnerManagementService
         } catch (\Throwable $e) {
             $durationMs = (int) round((microtime(true) - $startTime) * 1000);
             $statusCode = 0;
-            $responseBody = 'Connection Exception: ' . $e->getMessage();
+            $responseBody = 'Connection Exception: '.$e->getMessage();
             $status = WebhookDelivery::STATUS_FAILED;
         }
 

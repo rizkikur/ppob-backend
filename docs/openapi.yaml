@@ -9,9 +9,9 @@ info:
     name: API Support
 
 servers:
-  - url: https://api.ppob.example.com/v1
-    description: Production
-  - url: http://localhost/api
+  - url: /api/v1
+    description: API v1 pada host yang menyajikan dokumentasi
+  - url: http://localhost:8000/api/v1
     description: Local Development
 
 tags:
@@ -27,6 +27,8 @@ tags:
     description: Katalog produk PPOB
   - name: Inquiry
     description: Inquiry tagihan sebelum pembayaran (postpaid)
+  - name: Favorite
+    description: Nomor tujuan PPOB tersimpan per pengguna
   - name: Transaction
     description: Transaksi pembelian produk PPOB
   - name: Webhook
@@ -58,8 +60,7 @@ components:
         success:
           type: boolean
           example: true
-        data:
-          type: object
+        data: {}
         meta:
           type: object
           nullable: true
@@ -122,15 +123,39 @@ components:
 
     TokenResource:
       type: object
+      required: [token, token_type, user]
       properties:
         token:
           type: string
           description: Sanctum access token
-        expires_at:
+        token_type:
+          type: string
+          const: Bearer
+        user:
+          $ref: '#/components/schemas/UserResource'
+
+    FavoriteResource:
+      type: object
+      properties:
+        id:
+          type: integer
+        service:
+          type: string
+          enum: [pulsa, paket_data, token_listrik, tagihan_listrik, emoney, pdam, bpjs, game]
+        label:
+          type: string
+          nullable: true
+        customer_number:
+          type: string
+        provider_code:
+          type: string
+          nullable: true
+        created_at:
           type: string
           format: date-time
-          nullable: true
-
+        updated_at:
+          type: string
+          format: date-time
     # ── Wallet ──
     WalletResource:
       type: object
@@ -527,6 +552,164 @@ paths:
   # HOME
   # ═══════════════════════════════
 
+  /favorites:
+    get:
+      tags: [Favorite]
+      summary: Daftar nomor favorit pengguna
+      description: Data hanya menampilkan favorit milik pengguna terautentikasi. Filter service opsional.
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: service
+          required: false
+          schema:
+            type: string
+            enum: [pulsa, paket_data, token_listrik, tagihan_listrik, emoney, pdam, bpjs, game]
+        - in: query
+          name: per_page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Daftar favorit berhasil dimuat
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/FavoriteResource'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          description: Belum terautentikasi
+    post:
+      tags: [Favorite]
+      summary: Simpan nomor favorit
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service, customer_number]
+              properties:
+                service:
+                  type: string
+                  enum: [pulsa, paket_data, token_listrik, tagihan_listrik, emoney, pdam, bpjs, game]
+                label:
+                  type: string
+                  maxLength: 80
+                  nullable: true
+                customer_number:
+                  type: string
+                  maxLength: 64
+                provider_code:
+                  type: string
+                  maxLength: 64
+                  nullable: true
+      responses:
+        '201':
+          description: Favorit berhasil disimpan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FavoriteResource'
+        '409':
+          description: Favorit untuk nomor, layanan, dan provider tersebut sudah ada
+        '422':
+          description: Validasi input gagal
+        '401':
+          description: Belum terautentikasi
+
+  /favorites/{id}:
+    patch:
+      tags: [Favorite]
+      summary: Perbarui nomor favorit
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                service:
+                  type: string
+                  enum: [pulsa, paket_data, token_listrik, tagihan_listrik, emoney, pdam, bpjs, game]
+                label:
+                  type: string
+                  maxLength: 80
+                  nullable: true
+                customer_number:
+                  type: string
+                  maxLength: 64
+                provider_code:
+                  type: string
+                  maxLength: 64
+                  nullable: true
+      responses:
+        '200':
+          description: Favorit berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FavoriteResource'
+        '404':
+          description: Favorit tidak ditemukan
+        '409':
+          description: Favorit tujuan sudah ada
+        '422':
+          description: Validasi input gagal
+        '401':
+          description: Belum terautentikasi
+    delete:
+      tags: [Favorite]
+      summary: Hapus nomor favorit
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Favorit berhasil dihapus
+        '404':
+          description: Favorit tidak ditemukan
+        '401':
+          description: Belum terautentikasi
   /home:
     get:
       tags: [Home]
@@ -631,6 +814,47 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /auth/otp:
+    $ref: '#/paths/~1auth~1otp~1request'
+
+  /auth/verify-register:
+    post: &verify_otp_for_token
+      tags: [Auth]
+      summary: Verifikasi OTP registrasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone:
+                  type: string
+                code:
+                  type: string
+                  minLength: 6
+                  maxLength: 6
+      responses:
+        '200': &otp_verified_response
+          description: OTP valid dan token diterbitkan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TokenResource'
+        '422':
+          description: OTP tidak valid, kedaluwarsa, atau batas percobaan tercapai
+
+  /auth/login:
+    post:
+      <<: *verify_otp_for_token
+      summary: Login dengan OTP
+
   /auth/otp/verify:
     post:
       tags: [Auth]
@@ -642,7 +866,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [phone, code, type]
+              required: [phone, code]
               properties:
                 phone:
                   type: string
@@ -653,26 +877,9 @@ paths:
                 type:
                   type: string
                   enum: [register, login]
-                device_name:
-                  type: string
-                  example: iPhone 15 Pro
+                  default: login
       responses:
-        '200':
-          description: Login berhasil
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          user:
-                            $ref: '#/components/schemas/UserResource'
-                          token:
-                            $ref: '#/components/schemas/TokenResource'
+        '200': *otp_verified_response
         '422':
           description: OTP salah atau kedaluwarsa
           content:
@@ -1020,7 +1227,7 @@ paths:
                       data:
                         $ref: '#/components/schemas/TopupResource'
         '409':
-          description: Idempotency conflict
+          description: Idempotency conflict. Input atau operasi berbeda menghasilkan `IDEMPOTENCY_PAYLOAD_MISMATCH` tanpa data respons awal. Pengulangan yang cocok menghasilkan `IDEMPOTENCY_CONFLICT` dengan data respons awal jika hash tersedia.
           content:
             application/json:
               schema:
@@ -1107,6 +1314,49 @@ paths:
                         items:
                           $ref: '#/components/schemas/ProductResource'
 
+  /products/sandbox-scenarios:
+    get:
+      tags: [Product]
+      summary: Matriks skenario produk Development
+      description: Nomor dan ID dummy untuk API transaksi biasa. Tersedia hanya saat profil Development aktif.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Katalog Development dan skenario yang bisa dipilih
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          profile: {type: string, const: development}
+                          callback_delay_seconds: {type: integer, example: 10}
+                          products:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                sku_code: {type: string, example: SBX-TSEL-PULSA}
+                                name: {type: string}
+                                requires_inquiry: {type: boolean}
+                                scenarios:
+                                  type: object
+                                  properties:
+                                    success: {type: string, example: '081380312000'}
+                                    failed: {type: string, example: '081380312001'}
+                                    pending: {type: string, example: '081380312004'}
+                                    callback_failed: {type: string, example: '081380312005'}
+                                    callback_success: {type: string, example: '081380312003'}
+        '401':
+          description: Autentikasi diperlukan
+        '404':
+          description: Profil Development tidak aktif
+
   /products/operator-prefix:
     get:
       tags: [Product]
@@ -1156,8 +1406,9 @@ paths:
       tags: [Inquiry]
       summary: Inquiry tagihan postpaid
       description: |
-        Hanya untuk produk `product_type=postpaid`. Akan error untuk produk prepaid.
-        Hasil inquiry valid selama 10 menit.
+        Gunakan Bearer token. Inquiry mendukung tagihan pascabayar, token PLN prabayar,
+        dan e-wallet yang mendukung pengecekan tujuan.
+        Masa berlaku invoice mengikuti expires_at pada respons.
       security:
         - BearerAuth: []
       requestBody:
@@ -1292,7 +1543,7 @@ paths:
                       data:
                         $ref: '#/components/schemas/TransactionResource'
         '409':
-          description: Idempotency conflict — transaksi dengan key ini sudah ada
+          description: Idempotency conflict. Input atau operasi berbeda menghasilkan `IDEMPOTENCY_PAYLOAD_MISMATCH` tanpa data respons awal. Pengulangan yang cocok menghasilkan `IDEMPOTENCY_CONFLICT` dengan data respons awal jika hash tersedia.
           content:
             application/json:
               schema:
@@ -1335,6 +1586,54 @@ paths:
   # WEBHOOKS
   # ═══════════════════════════════
 
+  /api/callback/mlink:
+    servers:
+      - url: /
+        description: Host callback FillBill
+      - url: http://localhost:8000
+        description: Local Development
+    get:
+      tags: [Webhook]
+      summary: Callback M-Link via query string
+      parameters:
+        - in: query
+          name: req_id
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+      responses: &mlink_callback_responses
+        '200':
+          description: Callback diterima. Untuk transaksi PROCESSING yang cocok, FillBill menjadwalkan CekStatus ke M-Link.
+        '404':
+          description: Supplier M-Link tidak terdaftar
+        '403':
+          description: Supplier M-Link tidak aktif
+        '422':
+          description: req_id tidak valid atau tidak diisi
+    post:
+      tags: [Webhook]
+      summary: Callback M-Link via JSON
+      description: Gunakan req_id yang dikirim FillBill saat order. Status final mengikuti hasil CekStatus.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              anyOf:
+                - required: [req_id]
+                - required: [header]
+              properties:
+                req_id: &mlink_req_id
+                  type: [string, integer]
+                header:
+                  type: object
+                  required: [req_id]
+                  properties:
+                    req_id: *mlink_req_id
+      responses: *mlink_callback_responses
+
   /ppob/callback:
     post:
       tags: [Webhook]
@@ -1342,11 +1641,8 @@ paths:
       description: |
         **Bukan untuk mobile app.** Endpoint ini hanya untuk provider PPOB.
 
-        Validasi berlapis (urutan):
-        1. mTLS (terminate di nginx)
-        2. X-Signature: HMAC-SHA256(secret, raw_body)
-        3. X-Timestamp: tolak jika |now - timestamp| > 300 detik
-        4. event_id: tolak duplikat dengan 409
+        Callback generik memeriksa HMAC atas body asli, timestamp dalam toleransi 300 detik, dan event ID.
+        M-Link memakai endpoint callback khusus.
       parameters:
         - in: header
           name: X-Signature
@@ -1362,9 +1658,10 @@ paths:
           description: Unix timestamp
         - in: header
           name: X-Event-Id
-          required: true
+          required: false
           schema:
             type: string
+          description: Wajib bila event_id tidak dikirim di body
       requestBody:
         required: true
         content:
@@ -1400,17 +1697,18 @@ paths:
       tags: [Webhook]
       summary: Callback dari payment gateway untuk top-up
       description: |
-        **Bukan untuk mobile app.** Endpoint ini untuk Midtrans/Xendit callback.
-        Validasi sama dengan /ppob/callback.
+        **Bukan untuk mobile app.** Signature diperiksa oleh driver payment gateway.
+        Pilih gateway dari field gateway atau header X-Gateway. Default adalah midtrans.
       parameters:
         - in: header
           name: X-Signature
-          required: true
+          required: false
           schema:
             type: string
+          description: Alternatif untuk signature_key di body
         - in: header
-          name: X-Timestamp
-          required: true
+          name: X-Gateway
+          required: false
           schema:
             type: string
       requestBody:
@@ -1586,7 +1884,7 @@ paths:
                   description: Wajib untuk produk pascabayar (harus cocok dengan hasil inquiry)
       responses:
         '201':
-          description: Transaksi berhasil dibuat
+          description: Transaksi dibuat untuk partner mode sync
           content:
             application/json:
               schema:
@@ -1595,12 +1893,23 @@ paths:
                   - properties:
                       data:
                         $ref: '#/components/schemas/PartnerTransactionResource'
+        '202':
+          description: Transaksi diterima untuk partner mode async. Gunakan endpoint detail untuk membaca status akhirnya.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PartnerTransactionResource'
         '401':
           description: API key atau signature tidak valid
         '404':
           description: Produk dengan SKU tersebut tidak ditemukan
         '409':
-          description: Idempotency conflict — request dengan key ini sudah pernah diproses
+          description: Idempotency conflict. Input atau operasi berbeda menghasilkan `IDEMPOTENCY_PAYLOAD_MISMATCH` tanpa data respons awal. Pengulangan yang cocok menghasilkan `IDEMPOTENCY_CONFLICT` dengan data respons awal jika hash tersedia.
         '422':
           description: Saldo tidak mencukupi atau produk nonaktif (INSUFFICIENT_BALANCE / PRODUCT_INACTIVE)
         '429':

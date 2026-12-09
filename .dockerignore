@@ -4,7 +4,10 @@ node_modules
 vendor
 tests
 .env
-.env.example
+.env.*
+database/*.sqlite*
+storage/app/**
+bootstrap/cache/*.php
 .phpunit.result.cache
 *.log
 storage/logs/*.log

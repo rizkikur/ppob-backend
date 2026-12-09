@@ -61,7 +61,7 @@ class WalletFlowTest extends TestCase
                 'success' => true,
                 'data' => [
                     'balance' => 0,
-                    'balance_display' => 'Rp 0,00',
+                    'balance_display' => 'Rp. 0',
                 ],
             ]);
     }
@@ -88,7 +88,7 @@ class WalletFlowTest extends TestCase
                 'success' => true,
                 'data' => [
                     'balance' => 5000000,
-                    'balance_display' => 'Rp 50.000,00',
+                    'balance_display' => 'Rp. 50.000',
                 ],
             ]);
     }
@@ -162,7 +162,7 @@ class WalletFlowTest extends TestCase
                 'success' => true,
                 'data' => [
                     'amount' => 10000000,
-                    'amount_display' => 'Rp 100.000,00',
+                    'amount_display' => 'Rp. 100.000',
                     'method' => 'manual_transfer',
                     'status' => 'pending',
                 ],
@@ -175,6 +175,14 @@ class WalletFlowTest extends TestCase
             'idempotency_key' => 'MANUAL-TOPUP-001',
             'status' => 'pending',
         ]);
+
+        $this->postJson('/api/v1/wallet/topup', [
+            'amount' => 20000000,
+            'method' => 'manual_transfer',
+        ])->assertConflict()
+            ->assertJsonPath('error_code', 'IDEMPOTENCY_PAYLOAD_MISMATCH')
+            ->assertJsonMissingPath('data');
+        $this->assertDatabaseCount('topup_requests', 1);
     }
 
     /**

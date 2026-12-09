@@ -63,7 +63,7 @@
 
             {{-- Toggle KYC Form --}}
             <form action="{{ route('admin.users.toggle_kyc', $user) }}" method="POST" class="inline"
-                  onsubmit="return confirm('Apakah Anda yakin ingin {{ $user->is_verified ? 'membatalkan status verifikasi KYC' : 'menyetujui verifikasi identitas (KYC)' }} pengguna {{ $user->name }}?');">
+                  data-admin-confirm="Apakah Anda yakin ingin {{ $user->is_verified ? 'membatalkan status verifikasi KYC' : 'menyetujui verifikasi identitas (KYC)' }} pengguna {{ $user->name }}?">
                 @csrf
                 <button type="submit"
                         class="px-3 py-2 {{ $user->is_verified ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30' }} font-semibold text-xs rounded-xl transition-all flex items-center gap-1.5">
@@ -79,7 +79,7 @@
 
             {{-- Toggle Suspend Form --}}
             <form action="{{ route('admin.users.toggle', $user) }}" method="POST" class="inline"
-                  onsubmit="return confirm('Apakah Anda yakin ingin {{ $user->is_active ? 'menangguhkan (suspend)' : 'membuka suspend' }} akun pengguna {{ $user->name }}?');">
+                  data-admin-confirm="Apakah Anda yakin ingin {{ $user->is_active ? 'menangguhkan (suspend)' : 'membuka suspend' }} akun pengguna {{ $user->name }}?">
                 @csrf
                 <button type="submit"
                         class="px-3 py-2 {{ $user->is_active ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' }} font-semibold text-xs rounded-xl transition-all flex items-center gap-1.5">

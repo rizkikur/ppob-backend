@@ -11,6 +11,7 @@ use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Wallet\Models\Wallet;
 use App\Domain\Wallet\Models\WalletMutation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -82,6 +83,18 @@ class WebhookValidationTest extends TestCase
         $raw = json_encode($payload);
 
         return hash_hmac('sha256', $raw, $secret ?? $this->secret);
+    }
+
+    public function test_provider_callback_names_are_cacheable_and_preserve_their_urls(): void
+    {
+        $routes = app('router')->getRoutes();
+        $routes->compile();
+
+        $parameters = ['slug' => 'mlink'];
+        $this->assertSame('/callback/mlink', route('webhooks.provider.callback', $parameters, false));
+        $this->assertSame('/api/callback/mlink', route('webhooks.provider.api_callback', $parameters, false));
+        $this->assertSame('/api/v1/callback/mlink', route('api.v1.webhooks.provider.callback', $parameters, false));
+        $this->assertSame('/api/v1/api/callback/mlink', route('api.v1.webhooks.provider.api_callback', $parameters, false));
     }
 
     public function test_webhook_rejects_missing_signature(): void
@@ -249,6 +262,46 @@ class WebhookValidationTest extends TestCase
         ]);
     }
 
+    public function test_webhook_can_retry_after_rolling_back_event_and_status_change(): void
+    {
+        $transaction = Transaction::create([
+            'user_id' => $this->user->id,
+            'product_id' => $this->product->id,
+            'customer_number' => '1234567890',
+            'amount_cents' => 1050000,
+            'sell_price_cents' => 1050000,
+            'status' => Transaction::STATUS_PROCESSING,
+            'idempotency_key' => 'TX-WH-RETRY',
+        ]);
+        $payload = [
+            'event_id' => 'EVT-RETRY',
+            'transaction_id' => $transaction->id,
+            'provider_ref' => 'REF-PLN-RETRY',
+            'status' => 'success',
+        ];
+        $headers = [
+            'X-Signature' => $this->generateSignature($payload),
+            'X-Timestamp' => (string) now()->timestamp,
+            'X-Provider' => 'pln',
+        ];
+        $failUpdate = true;
+        Event::listen('eloquent.updated: '.Transaction::class, function () use (&$failUpdate): void {
+            if ($failUpdate) {
+                throw new \RuntimeException('Simulated failure after transaction update');
+            }
+        });
+
+        $this->postJson('/ppob/callback', $payload, $headers)->assertServerError();
+
+        $this->assertDatabaseMissing('processed_webhook_events', ['event_id' => 'EVT-RETRY']);
+        $this->assertSame(Transaction::STATUS_PROCESSING, $transaction->fresh()->status);
+
+        $failUpdate = false;
+        $this->postJson('/ppob/callback', $payload, $headers)->assertOk();
+        $this->assertDatabaseHas('processed_webhook_events', ['event_id' => 'EVT-RETRY']);
+        $this->assertSame(Transaction::STATUS_SUCCESS, $transaction->fresh()->status);
+    }
+
     public function test_webhook_failure_status_triggers_auto_refund(): void
     {
         $tx = Transaction::create([
@@ -404,4 +457,3 @@ class WebhookValidationTest extends TestCase
         $this->assertEquals(1, $refundCount);
     }
 }
-

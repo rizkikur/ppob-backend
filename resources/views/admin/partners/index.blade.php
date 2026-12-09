@@ -184,7 +184,7 @@
                                         </a>
 
                                         <form action="{{ route('admin.partners.toggle', $partner) }}" method="POST" class="inline"
-                                              onsubmit="return confirm('Apakah Anda yakin ingin mengubah status mitra {{ $partner->name }}?');">
+                                              data-admin-confirm="Apakah Anda yakin ingin mengubah status mitra {{ $partner->name }}?">
                                             @csrf
                                             <button type="submit"
                                                     class="p-1.5 rounded-xl border {{ $partner->is_active ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10' : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10' }} transition-colors"

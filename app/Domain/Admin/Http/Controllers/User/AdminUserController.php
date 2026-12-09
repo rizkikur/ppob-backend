@@ -2,6 +2,7 @@
 
 namespace App\Domain\Admin\Http\Controllers\User;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Http\Requests\AdjustUserBalanceRequest;
 use App\Domain\Admin\Http\Requests\UpdateUserTierRequest;
 use App\Domain\Admin\Models\Admin;
@@ -15,6 +16,8 @@ use Illuminate\View\View;
 
 class AdminUserController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminUserManagementService $userService
     ) {}
@@ -32,10 +35,17 @@ class AdminUserController extends Controller
         ];
 
         $users = $this->userService->getUsersWithMetrics($filters, 15);
+
+        if ($request->ajax() || $request->header('X-Live-Refresh') === '1') {
+            return view($this->adminView('admin.users.components._user_table'), [
+                'users' => $users,
+            ]);
+        }
+
         $metrics = $this->userService->getUserSummaryMetrics();
         $tiers = UserTier::orderBy('id')->get();
 
-        return view('admin.users.index', [
+        return view($this->adminView('admin.users.index'), [
             'users' => $users,
             'metrics' => $metrics,
             'tiers' => $tiers,
@@ -56,7 +66,7 @@ class AdminUserController extends Controller
 
         $tiers = UserTier::orderBy('id')->get();
 
-        return view('admin.users.show', [
+        return view($this->adminView('admin.users.show'), [
             'user' => $user,
             'tiers' => $tiers,
         ]);

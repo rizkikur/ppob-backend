@@ -31,7 +31,7 @@ class MLinkProviderSeeder extends Seeder
                     'password' => env('PPOB_MLINK_PASSWORD', 'test_password'),
                     'secret_key' => env('PPOB_MLINK_SECRET_KEY', 'test_secret_key'),
                     'api_url' => env('PPOB_MLINK_API_URL', 'https://gateway.m-link.id/json'),
-                    'webhook_secret' => env('PPOB_MLINK_WEBHOOK_SECRET', 'mlink_secret_key'),
+                    'webhook_secret' => config('ppob.providers.mlink.webhook_secret'),
                     'supports_callback' => true,
                     'supports_check_status' => true,
                 ],

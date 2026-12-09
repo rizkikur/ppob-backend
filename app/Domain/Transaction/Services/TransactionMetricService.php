@@ -150,17 +150,33 @@ class TransactionMetricService
         $profitCents = (int) ($agg->profit_cents ?? 0);
 
         // Fallback jika belum pernah ada agregat (misal data transaksi dibuat sebelum fitur aktif / testing seeder)
-        if ($totalCount === 0 && Transaction::whereDate('created_at', $targetDate)->exists()) {
-            $todayTransactions = Transaction::whereDate('created_at', $targetDate);
-            $totalCount = (clone $todayTransactions)->count();
-            $successCount = (clone $todayTransactions)->where('status', Transaction::STATUS_SUCCESS)->count();
-            $failedCount = (clone $todayTransactions)->where('status', Transaction::STATUS_FAILED)->count();
-            $gmvCents = (int) (clone $todayTransactions)
-                ->where('status', Transaction::STATUS_SUCCESS)
-                ->sum('sell_price_cents');
-            $profitCents = (int) (clone $todayTransactions)
-                ->where('status', Transaction::STATUS_SUCCESS)
-                ->sum(DB::raw('sell_price_cents - amount_cents'));
+        if ($totalCount === 0) {
+            $dayStart = $targetDate->copy()->startOfDay();
+            $dayEnd = $targetDate->copy()->endOfDay();
+
+            $fallbackAgg = Transaction::whereBetween('created_at', [$dayStart, $dayEnd])
+                ->selectRaw(
+                    'COUNT(*) as total_count,
+                     COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as success_count,
+                     COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as failed_count,
+                     COALESCE(SUM(CASE WHEN status = ? THEN sell_price_cents ELSE 0 END), 0) as gmv_cents,
+                     COALESCE(SUM(CASE WHEN status = ? THEN (sell_price_cents - amount_cents) ELSE 0 END), 0) as profit_cents',
+                    [
+                        Transaction::STATUS_SUCCESS,
+                        Transaction::STATUS_FAILED,
+                        Transaction::STATUS_SUCCESS,
+                        Transaction::STATUS_SUCCESS,
+                    ]
+                )
+                ->first();
+
+            if ($fallbackAgg && (int) $fallbackAgg->total_count > 0) {
+                $totalCount = (int) $fallbackAgg->total_count;
+                $successCount = (int) $fallbackAgg->success_count;
+                $failedCount = (int) $fallbackAgg->failed_count;
+                $gmvCents = (int) $fallbackAgg->gmv_cents;
+                $profitCents = (int) $fallbackAgg->profit_cents;
+            }
         }
 
         $gmvRupiah = (int) ($gmvCents / 100);
