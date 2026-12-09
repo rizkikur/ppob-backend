@@ -59,6 +59,11 @@ erDiagram
 - Kolom utama: `user_id` (FK ke users, cascade delete), `service`, `label` nullable, `customer_number`, `provider_code` (string kosong jika tidak ditentukan), timestamps.
 - Unique constraint `user_id + service + provider_code + customer_number` mencegah entri favorit ganda; index `user_id + service + created_at` mendukung daftar per layanan.
 - API selalu membatasi baca/perubahan ke user yang terautentikasi.
+
+### E. Tabel `user_notifications` & `user_notification_reads`
+- **`user_notifications`:** Menyimpan notifikasi personal (`user_id` terisi, `read_at` per baris) maupun pesan broadcast sistem/promo (`user_id` nullable). Kolom utama: `user_id` (FK nullable, cascade delete), `category` (`notification` | `message`), `type` (`transaction` | `topup` | `security` | `promo` | `system`), `title`, `body`, `meta` (json), `read_at`, timestamps. Index komposit `(user_id, category, id)` dan `(category, id)` mendukung query inkremental `after_id`.
+- **`user_notification_reads`:** Mencatat status baca per user untuk pesan broadcast (`user_id`, `notification_id`, `read_at`, unique `user_id + notification_id`).
+
 ### C. Tabel Telemetri & Traffic Monitoring
 * **`api_traffic_logs`:**
   - `request_id`, `client_type`, `client_id`, `client_name`, `ip_address`, `user_agent`, `method`, `endpoint`, `route_name`, `http_status`, `response_time_ms`, `request_headers` (json), `request_body` (json), `response_headers` (json), `response_body` (json), `error_message`, `created_at`.

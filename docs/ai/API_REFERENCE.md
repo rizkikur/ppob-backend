@@ -98,3 +98,13 @@ Gunakan `/api/v1/partner/` untuk integrasi baru. Path yang ditandatangani dengan
 | `POST` | `/partner/transactions` | API-Key + HMAC | Transaksi order H2H mitra B2B |
 | `GET` | `/partner/transactions/{ref}` | API-Key + HMAC | Cek status transaksi via partner reference |
 
+### I. Notifikasi & Pesan (`/api/v1/notifications`)
+Semua endpoint memerlukan Bearer Sanctum dan mendukung sinkronisasi inkremental untuk cache lokal mobile.
+
+| Method | Endpoint | Auth | Deskripsi |
+|---|---|:---:|---|
+| `GET` | `/api/v1/notifications?after_id={id}&category={cat}&limit=50` | Bearer | Ambil notifikasi personal & broadcast; jika `after_id > 0`, hanya mengembalikan item lebih baru (`id > after_id`), beserta `latest_id` dan `unread_count` |
+| `POST` | `/api/v1/notifications/{id}/read` | Bearer | Tandai satu notifikasi (personal atau broadcast) sudah dibaca |
+| `POST` | `/api/v1/notifications/read-all` | Bearer | Tandai seluruh notifikasi & pesan yang belum dibaca sebagai sudah dibaca |
+
+

@@ -286,6 +286,8 @@ class TransactionService
 
             $this->dispatchPartnerWebhook($lockedTx);
 
+            app(\App\Domain\Notification\Services\NotificationService::class)->notifyTransactionSuccess($lockedTx);
+
             return $lockedTx;
         });
     }
@@ -361,6 +363,8 @@ class TransactionService
             $this->getPromoService()->releaseOnFailure($lockedTx);
 
             $this->dispatchPartnerWebhook($lockedTx);
+
+            app(\App\Domain\Notification\Services\NotificationService::class)->notifyTransactionFailed($lockedTx, $reason);
 
             return $lockedTx;
         });

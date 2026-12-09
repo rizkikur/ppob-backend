@@ -20,6 +20,7 @@ require __DIR__.'/api/wallet.php';
 require __DIR__.'/api/products.php';
 require __DIR__.'/api/promos.php';
 require __DIR__.'/api/favorites.php';
+require __DIR__.'/api/notifications.php';
 require __DIR__.'/api/inquiry.php';
 require __DIR__.'/api/transactions.php';
 require __DIR__.'/api/webhooks.php';
@@ -35,6 +36,7 @@ Route::prefix('api/v1')->name('api.v1.')->group(function () {
     require __DIR__.'/api/products.php';
     require __DIR__.'/api/promos.php';
     require __DIR__.'/api/favorites.php';
+require __DIR__.'/api/notifications.php';
     require __DIR__.'/api/inquiry.php';
     require __DIR__.'/api/transactions.php';
     require __DIR__.'/api/webhooks.php';

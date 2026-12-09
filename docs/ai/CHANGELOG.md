@@ -4,6 +4,16 @@ Seluruh catatan pembaruan, perbaikan keamanan, dan evolusi arsitektur pada platf
 
 ---
 
+## [Unreleased / Versi Terkini] - 2026-12-09
+
+### Notifikasi & Pesan Inkremental (2026-12-09)
+- **Database & Domain (`App\Domain\Notification`):** Menambahkan migrasi `2026_12_09_000001_create_user_notifications_table`, model `UserNotification` & `UserNotificationRead`, serta `NotificationService` (mengirim notifikasi aman tanpa menggagalkan transaksi utama).
+- **Integrasi Event Otomatis:** `TransactionService::markSuccess()` & `failAndRefund()` serta `TopupService::markAsPaid()` & `confirmManual()` otomatis mencatat notifikasi pengguna.
+- **API Mobile (`routes/api/notifications.php`):** Menambahkan `GET /api/v1/notifications` (mendukung `after_id` untuk sinkronisasi inkremental, `latest_id`, dan `unread_count`), `POST /api/v1/notifications/{id}/read`, dan `POST /api/v1/notifications/read-all`.
+- **Verifikasi:** `NotificationApiTest` (1 passed / 20 assertions) dan migrasi PostgreSQL QA selesai dijalankan.
+
+---
+
 ## [Unreleased / Versi Terkini] - 2026-12-02
 
 ### Promo & Cashback V2 + Integrasi API Mobile (2026-12-02)

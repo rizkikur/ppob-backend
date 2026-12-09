@@ -124,6 +124,8 @@ class TopupService
                 'paid_at' => now(),
             ]);
 
+            app(\App\Domain\Notification\Services\NotificationService::class)->notifyTopupPaid($lockedTopup);
+
             return $lockedTopup->fresh();
         });
     }
@@ -162,6 +164,8 @@ class TopupService
                 'confirmed_by' => $admin->id,
                 'confirmed_at' => now(),
             ]);
+
+            app(\App\Domain\Notification\Services\NotificationService::class)->notifyTopupPaid($lockedTopup);
 
             return $lockedTopup->fresh();
         });
