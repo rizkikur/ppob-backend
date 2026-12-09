@@ -3,6 +3,7 @@
 namespace App\Domain\Notification\Services;
 
 use App\Domain\Notification\Models\UserNotification;
+use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Wallet\Models\TopupRequest;
 use Illuminate\Support\Facades\Log;
@@ -91,7 +92,10 @@ class NotificationService
             return;
         }
 
-        $formattedAmount = 'Rp '.number_format((int) ($topup->amount_cents / 100), 0, ',', '.');
+        $amount = $topup->amount_cents;
+        $formattedAmount = $amount instanceof Money
+            ? $amount->format()
+            : 'Rp. '.number_format((int) ((int) $amount / 100), 0, ',', '.');
 
         $this->send(
             (int) $topup->user_id,
