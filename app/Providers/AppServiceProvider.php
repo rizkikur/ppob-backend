@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Domain\Admin\Models\Admin;
+use App\Domain\Admin\Services\AdminSummaryService;
 use App\Domain\Admin\View\Composers\DashboardV2Composer;
 use App\Domain\Admin\View\Composers\ProductsV2Composer;
+use App\Domain\Product\Models\Product;
 use App\Domain\Shared\Http\ApiResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -30,6 +32,16 @@ class AppServiceProvider extends ServiceProvider
     {
         View::composer('admin.v2.dashboard.index', DashboardV2Composer::class);
         View::composer('admin.v2.products.index', ProductsV2Composer::class);
+
+        $refreshProductKpi = static function (): void {
+            try {
+                app(AdminSummaryService::class)->refreshProductKpi();
+            } catch (\Throwable) {
+                // Ignore during migrations or early bootstrap
+            }
+        };
+        Product::saved($refreshProductKpi);
+        Product::deleted($refreshProductKpi);
 
         RateLimiter::for('admin-login', function (Request $request) {
             return Limit::perMinutes(5, 5)
@@ -112,6 +124,14 @@ class AppServiceProvider extends ServiceProvider
         // Gates for Admin Backoffice Panel
         Gate::define('access-finance', function ($admin) {
             return $admin instanceof Admin && ($admin->isSuperAdmin() || $admin->isFinance());
+        });
+
+        Gate::define('manage-topup-destination', function ($admin) {
+            return $admin instanceof Admin && $admin->isSuperAdmin();
+        });
+
+        Gate::define('manage-api-controls', function ($admin) {
+            return $admin instanceof Admin && $admin->isSuperAdmin();
         });
 
         Gate::define('manage-promos', function ($admin) {

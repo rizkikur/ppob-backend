@@ -116,48 +116,53 @@
     </div>
 
     {{-- Filter Bar --}}
-    <div class="bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
-        <form x-ref="filterForm" method="GET" action="{{ route('admin.finance.ledger.index') }}" class="grid grid-cols-1 sm:grid-cols-5 gap-3">
-            <div>
-                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Cari Pengguna</label>
-                <input type="text" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Nama / email / phone..."
-                       class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+    <div class="relative z-20 bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
+        <form x-ref="filterForm" method="GET" action="{{ route('admin.finance.ledger.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end">
+            <div class="flex flex-col gap-gutter-xs">
+                <label for="ledger_search" class="font-label text-label-sm text-on-surface-variant">Cari Pengguna</label>
+                <input id="ledger_search" type="text" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Nama / email / phone..."
+                       class="w-full min-h-10 bg-surface border border-outline rounded-xl px-3.5 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors">
             </div>
 
-            <div>
-                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Jenis Mutasi</label>
-                <select name="type" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
-                    <option value="">Semua (Credit / Debit)</option>
-                    <option value="credit" {{ ($filters['type'] ?? '') === 'credit' ? 'selected' : '' }}>Credit (Masuk)</option>
-                    <option value="debit" {{ ($filters['type'] ?? '') === 'debit' ? 'selected' : '' }}>Debit (Keluar)</option>
-                </select>
+            <div class="min-w-0">
+                <x-admin.v2.select
+                    id="ledger-type"
+                    name="type"
+                    label="Jenis Mutasi"
+                    placeholder="Semua (Credit / Debit)"
+                    :value="(string) ($filters['type'] ?? '')"
+                    :searchable="false"
+                    :options="[['value' => 'credit', 'label' => 'Credit (Masuk)'], ['value' => 'debit', 'label' => 'Debit (Keluar)']]" />
             </div>
 
-            <div>
-                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Referensi</label>
-                <select name="reference_type" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
-                    <option value="">Semua Referensi</option>
-                    <option value="topup" {{ ($filters['reference_type'] ?? '') === 'topup' ? 'selected' : '' }}>Topup Deposit</option>
-                    <option value="transaction" {{ ($filters['reference_type'] ?? '') === 'transaction' ? 'selected' : '' }}>Transaksi Pembelian</option>
-                    <option value="refund" {{ ($filters['reference_type'] ?? '') === 'refund' ? 'selected' : '' }}>Refund Transaksi</option>
-                    <option value="adjustment" {{ ($filters['reference_type'] ?? '') === 'adjustment' ? 'selected' : '' }}>Manual Adjustment</option>
-                </select>
+            <div class="min-w-0">
+                <x-admin.v2.select
+                    id="ledger-ref"
+                    name="reference_type"
+                    label="Referensi"
+                    placeholder="Semua Referensi"
+                    :value="(string) ($filters['reference_type'] ?? '')"
+                    :searchable="false"
+                    :options="[['value' => 'topup', 'label' => 'Topup Deposit'], ['value' => 'transaction', 'label' => 'Transaksi Pembelian'], ['value' => 'refund', 'label' => 'Refund Transaksi'], ['value' => 'adjustment', 'label' => 'Manual Adjustment']]" />
             </div>
 
-            <div>
-                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Rentang Tanggal</label>
-                <input type="date" name="start_date" value="{{ $filters['start_date'] ?? '' }}"
-                       class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            <div class="min-w-0">
+                <x-admin.v2.date
+                    id="ledger-start-date"
+                    name="start_date"
+                    label="Tanggal"
+                    placeholder="Pilih tanggal"
+                    :value="(string) ($filters['start_date'] ?? '')" />
             </div>
 
-            <div class="flex items-end gap-2">
+            <div class="flex items-center gap-2">
                 <button type="submit"
-                        class="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs rounded-xl transition-all shadow-md shadow-indigo-600/20">
+                        class="flex-1 min-h-10 py-2 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm rounded-xl transition-colors shadow-sm shadow-indigo-600/20 inline-flex items-center justify-center">
                     Terapkan
                 </button>
                 @if(!empty($filters['search']) || !empty($filters['type']) || !empty($filters['reference_type']) || !empty($filters['start_date']))
                     <a href="{{ route('admin.finance.ledger.index') }}"
-                       class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-xl transition-colors">
+                       class="min-h-10 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center">
                         Reset
                     </a>
                 @endif

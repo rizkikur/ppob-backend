@@ -112,6 +112,7 @@
                             else i.value = '';
                             i.dispatchEvent(new Event('change'));
                         });
+                        window.dispatchEvent(new CustomEvent('v1:filters-reset'));
                     }
                     this.fetchTable(resetUrl, true);
                     if (this.liveEnabled) {

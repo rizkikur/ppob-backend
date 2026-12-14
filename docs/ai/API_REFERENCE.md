@@ -3,6 +3,8 @@
 ## 1. Standar Response Envelope (`ApiResponse`)
 Semua endpoint API publik, mobile, dan partner mengembalikan format JSON standar:
 
+Kontrol operasional dapat mematikan API aplikasi, kelompok endpoint aplikasi, API Partner, kelompok endpoint Partner, atau webhook masuk. Request baru dalam cakupan mati menerima HTTP `503` dengan `error_code=API_MAINTENANCE` dan header `Retry-After: 60`. Request/pekerjaan yang sudah diterima tidak dibatalkan; webhook memiliki kontrol terpisah.
+
 ### Respon Berhasil (HTTP 200 / 201)
 ```json
 {
@@ -68,8 +70,14 @@ Semua endpoint API publik, mobile, dan partner mengembalikan format JSON standar
 | Method | Endpoint | Auth | Deskripsi |
 |---|---|:---:|---|
 | `GET` | `/api/v1/wallet` | Bearer | Cek saldo dompet terkini |
-| `POST` | `/api/v1/wallet/topup` | Bearer | Request top-up saldo via VA / QRIS payment gateway |
+| `POST` | `/api/v1/wallet/topup` | Bearer | Buat tiket top-up transfer manual atau payment gateway |
+| `GET` | `/api/v1/wallet/topup/{id}` | Bearer | Periksa status tiket milik pengguna |
+| `POST` | `/api/v1/wallet/topup/{id}/proof` | Bearer | Unggah bukti transfer manual |
 | `GET` | `/api/v1/wallet/mutations` | Bearer | Riwayat mutasi kredit/debit saldo dompet |
+
+Top-up transfer manual berlaku 24 jam sejak pembuatan. Pada `server_now >= expires_at`, API mengembalikan `transfer_window_closed: true`. Timestamp `server_now`, `created_at`, `expires_at`, `proof_uploaded_at`, dan `confirmed_at` menggunakan UTC dengan akhiran `Z`. Field yang belum terisi bernilai `null`.
+
+`GET /api/v1/wallet/topup/{id}` mengembalikan status terbaru untuk pemilik tiket. Tiket yang lewat batas tampil `pending` jika bukti menunggu verifikasi atau Finance sedang merekonsiliasi mutasi terlambat (`requires_reconciliation: true`). Tiket tanpa keduanya tampil `expired`. `POST /api/v1/wallet/topup/{id}/proof` mengikuti `can_upload_proof`. Pengguna bisa mengunggah bukti pertama setelah batas untuk rekonsiliasi.
 
 ### F. Webhook Supplier & Gateway (`/api/callback/`)
 | Method | Endpoint | Auth | Deskripsi |
@@ -94,8 +102,8 @@ Gunakan `/api/v1/partner/` untuk integrasi baru. Path yang ditandatangani dengan
 | Method | Endpoint | Auth | Deskripsi |
 |---|---|:---:|---|
 | `GET` | `/partner/balance` | API-Key + HMAC | Cek saldo deposit mitra B2B |
-| `GET` | `/partner/products` | API-Key + HMAC | Ambil pricelist produk B2B |
-| `POST` | `/partner/transactions` | API-Key + HMAC | Transaksi order H2H mitra B2B |
+| `GET` | `/partner/products` | API-Key + HMAC | Ambil pricelist produk aktif yang tersedia bagi partner (`all` atau allowlist `selected`) |
+| `POST` | `/partner/transactions` | API-Key + HMAC | Transaksi order H2H mitra B2B; SKU di luar allowlist partner ditolak sebagai `PRODUCT_NOT_FOUND` |
 | `GET` | `/partner/transactions/{ref}` | API-Key + HMAC | Cek status transaksi via partner reference |
 
 ### I. Notifikasi & Pesan (`/api/v1/notifications`)

@@ -4,11 +4,14 @@ namespace Tests\Feature\Admin\Users;
 
 use App\Domain\Admin\Enums\AdminRole;
 use App\Domain\Admin\Models\Admin;
+use App\Domain\Admin\Services\AdminUserManagementService;
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
-use App\Domain\Shared\ValueObjects\Money;
+use App\Domain\Product\Models\Product;
+use App\Domain\Product\Models\ProductCategory;
+use App\Domain\Product\Models\Provider;
+use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Wallet\Models\Wallet;
-use App\Domain\Wallet\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -18,8 +21,11 @@ class AdminUserManagementTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private UserTier $tierRetail;
+
     private UserTier $tierAgent;
+
     private UserTier $tierReseller;
 
     protected function setUp(): void
@@ -126,6 +132,54 @@ class AdminUserManagementTest extends TestCase
         $responseTier->assertOk();
         $responseTier->assertSee('Citra Dewi');
         $responseTier->assertDontSee('Andi Wijaya');
+    }
+
+    public function test_users_list_counts_only_transactions_created_this_month(): void
+    {
+        $provider = Provider::create(['name' => 'Count Provider', 'code' => 'COUNT', 'driver' => 'sandbox', 'is_active' => true]);
+        $category = ProductCategory::create(['name' => 'Count Category', 'code' => 'COUNT', 'is_active' => true]);
+        $product = Product::create([
+            'provider_id' => $provider->id,
+            'category_id' => $category->id,
+            'sku_code' => 'COUNT-1',
+            'name' => 'Count Product',
+            'product_type' => Product::TYPE_PREPAID,
+            'base_price_cents' => 100000,
+            'is_active' => true,
+        ]);
+
+        $user = User::create([
+            'user_tier_id' => $this->tierRetail->id,
+            'name' => 'Monthly Count User',
+            'phone' => '081200000111',
+            'email' => 'month-count@example.com',
+            'role' => 'user',
+            'is_active' => true,
+            'is_verified' => true,
+        ]);
+
+        foreach ([now()->subMonth()->startOfMonth(), now()->startOfMonth()] as $index => $createdAt) {
+            $transaction = Transaction::create([
+                'user_id' => $user->id,
+                'product_id' => $product->id,
+                'customer_number' => '081200000111',
+                'amount_cents' => 100000,
+                'sell_price_cents' => 110000,
+                'status' => Transaction::STATUS_SUCCESS,
+                'idempotency_key' => 'monthly-count-'.$index,
+            ]);
+            $transaction->forceFill(['created_at' => $createdAt])->save();
+        }
+
+        $this->actingAs($this->admin, 'admin')
+            ->get(route('admin.v2.users.index', ['search' => 'Monthly Count User']))
+            ->assertOk()
+            ->assertSee('Transaksi (Bln)');
+
+        $listedUser = app(AdminUserManagementService::class)
+            ->getUsersWithMetrics(['search' => 'Monthly Count User'])
+            ->first();
+        $this->assertSame(1, $listedUser->transactions_this_month_count);
     }
 
     public function test_admin_can_view_user_detail_page(): void

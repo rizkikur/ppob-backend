@@ -4,12 +4,14 @@ namespace App\Domain\Admin\Services;
 
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Auth\Models\User;
+use App\Domain\Notification\Services\NotificationService;
 use App\Domain\Shared\Exceptions\BusinessException;
 use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Wallet\Models\TopupRequest;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -29,10 +31,14 @@ class AdminFinanceService
      */
     public function getTopupSummaryMetrics(): array
     {
-        $pendingCount = TopupRequest::where('status', TopupRequest::STATUS_PENDING)->count();
-        $pendingAmountCents = (int) TopupRequest::where('status', TopupRequest::STATUS_PENDING)->sum('amount_cents');
+        $now = now();
+        $pending = TopupRequest::query()->awaitingReview($now);
+        $pendingCount = (clone $pending)->count();
+        $pendingAmountCents = (int) $pending->sum('amount_cents');
+        $today = $now->toImmutable()->setTimezone('Asia/Jakarta')->startOfDay();
         $todayApprovedCents = (int) TopupRequest::where('status', TopupRequest::STATUS_PAID)
-            ->whereDate('confirmed_at', today())
+            ->where('confirmed_at', '>=', $today->setTimezone(config('app.timezone')))
+            ->where('confirmed_at', '<', $today->addDay()->setTimezone(config('app.timezone')))
             ->sum('amount_cents');
 
         return [
@@ -51,21 +57,24 @@ class AdminFinanceService
     {
         $query = TopupRequest::query()->with('user');
 
-        if (! empty($filters['status'])) {
+        if (($filters['status'] ?? null) === TopupRequest::STATUS_PENDING) {
+            $query->awaitingReview(now());
+        } elseif (($filters['status'] ?? null) === TopupRequest::STATUS_EXPIRED) {
+            $query->withClosedPaymentWindow(now());
+        } elseif (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
-            $start = min($filters['start_date'], $filters['end_date']);
-            $end = max($filters['start_date'], $filters['end_date']);
-            $query->whereBetween('created_at', [
-                Carbon::parse($start)->startOfDay(),
-                Carbon::parse($end)->endOfDay(),
-            ]);
-        } elseif (! empty($filters['start_date'])) {
-            $query->where('created_at', '>=', Carbon::parse($filters['start_date'])->startOfDay());
-        } elseif (! empty($filters['end_date'])) {
-            $query->where('created_at', '<=', Carbon::parse($filters['end_date'])->endOfDay());
+        $start = $filters['start_date'] ?? null;
+        $end = $filters['end_date'] ?? null;
+        if ($start && $end && $start > $end) {
+            [$start, $end] = [$end, $start];
+        }
+        if ($start) {
+            $query->where('created_at', '>=', CarbonImmutable::parse($start, 'Asia/Jakarta')->startOfDay()->setTimezone(config('app.timezone')));
+        }
+        if ($end) {
+            $query->where('created_at', '<', CarbonImmutable::parse($end, 'Asia/Jakarta')->startOfDay()->addDay()->setTimezone(config('app.timezone')));
         }
 
         if (! empty($filters['search'])) {
@@ -100,9 +109,17 @@ class AdminFinanceService
     /**
      * Approve manual topup request and credit user wallet with row lock.
      */
-    public function approveTopup(TopupRequest $topup, Admin $admin, ?string $notes = null): TopupRequest
-    {
-        return DB::transaction(function () use ($topup, $admin, $notes) {
+    public function approveTopup(
+        TopupRequest $topup,
+        Admin $admin,
+        ?string $notes = null,
+        ?int $verifiedAmountCents = null,
+        ?CarbonImmutable $bankReceivedAt = null,
+        ?string $bankTransferReference = null,
+    ): TopupRequest {
+        $creditedNow = false;
+
+        $result = DB::transaction(function () use ($topup, $admin, $notes, $verifiedAmountCents, $bankReceivedAt, $bankTransferReference, &$creditedNow) {
             /** @var TopupRequest $locked */
             $locked = TopupRequest::where('id', $topup->id)
                 ->lockForUpdate()
@@ -116,11 +133,64 @@ class AdminFinanceService
                 return $locked;
             }
 
-            if (! $locked->isPending()) {
+            if ($locked->requiresReconciliation()) {
+                return $locked;
+            }
+
+            if (! $locked->canReviewManualTransfer()) {
                 throw new BusinessException('TOPUP_NOT_PENDING', "Tiket topup #{$locked->id} sudah berstatus {$locked->status} dan tidak dapat disetujui.");
             }
 
-            // Credit wallet via WalletService
+            $now = now();
+            $reference = filled($bankTransferReference) ? mb_strtoupper(trim($bankTransferReference)) : null;
+            if (($locked->expires_at !== null || $locked->transferWindowClosed($now) || $reference !== null || $bankReceivedAt !== null)
+                && ($bankReceivedAt === null || $reference === null)) {
+                throw new BusinessException('TOPUP_BANK_VERIFICATION_REQUIRED', 'Isi waktu dana masuk (WIB) dan referensi mutasi setelah mencocokkan rekening tujuan dan nominal.');
+            }
+            if ($bankReceivedAt !== null && ($bankReceivedAt->lt($locked->created_at) || $bankReceivedAt->gt($now))) {
+                throw new BusinessException('TOPUP_BANK_TIME_INVALID', 'Waktu dana masuk harus berada antara waktu tiket dibuat dan waktu saat ini.');
+            }
+            if ($reference !== null && TopupRequest::where('bank_transfer_reference', $reference)->exists()) {
+                throw new BusinessException('TOPUP_BANK_TRANSFER_ALREADY_USED', 'Referensi mutasi bank sudah dipakai. Periksa kembali sebelum menyetujui tiket.');
+            }
+
+            $expectedTransferCents = $locked->expectedTransferCents();
+            $actualVerifiedCents = $verifiedAmountCents ?? $expectedTransferCents;
+
+            if ($actualVerifiedCents <= 0) {
+                throw new BusinessException('INVALID_VERIFIED_AMOUNT', 'Nominal aktual yang diterima harus lebih dari Rp 0.');
+            }
+
+            if ($actualVerifiedCents !== $expectedTransferCents && blank($notes)) {
+                throw new BusinessException('NOTES_REQUIRED_FOR_DISCREPANCY', 'Catatan verifikasi wajib diisi jika nominal aktual berbeda dari total transfer yang seharusnya.');
+            }
+
+            if ($bankReceivedAt !== null && $locked->expires_at !== null && $bankReceivedAt->gte($locked->expires_at)) {
+                $locked->update([
+                    'status' => TopupRequest::STATUS_EXPIRED,
+                    'bank_received_at' => $bankReceivedAt->setTimezone(config('app.timezone')),
+                    'bank_transfer_reference' => $reference,
+                    'verified_amount_cents' => $actualVerifiedCents,
+                ]);
+                $this->auditLogService->log(
+                    admin: $admin,
+                    action: 'finance.topup_late_transfer',
+                    target: $locked,
+                    changes: [
+                        'bank_received_at' => $bankReceivedAt->toISOString(),
+                        'bank_transfer_reference' => $reference,
+                        'verified_amount_cents' => $actualVerifiedCents,
+                        'notes' => $notes,
+                    ],
+                    reason: 'Dana masuk pada atau setelah batas waktu transfer.'
+                );
+
+                return $locked;
+            }
+
+            $uniqueCodeRevenueCents = max(0, $actualVerifiedCents - $locked->amount_cents->toCents());
+
+            // Credit wallet with principal amount only (unique code revenue is recorded separately on approval)
             $this->walletService->credit(
                 user: $locked->user,
                 amount: $locked->amount_cents,
@@ -131,9 +201,13 @@ class AdminFinanceService
 
             $locked->update([
                 'status' => TopupRequest::STATUS_PAID,
-                'paid_at' => now(),
+                'paid_at' => $now,
                 'confirmed_by' => $admin->id,
-                'confirmed_at' => now(),
+                'confirmed_at' => $now,
+                'bank_received_at' => $bankReceivedAt?->setTimezone(config('app.timezone')),
+                'bank_transfer_reference' => $reference,
+                'verified_amount_cents' => $actualVerifiedCents,
+                'unique_code_revenue_cents' => $uniqueCodeRevenueCents,
             ]);
 
             $this->auditLogService->log(
@@ -142,14 +216,28 @@ class AdminFinanceService
                 target: $locked,
                 changes: [
                     'amount_cents' => $locked->amount_cents->toCents(),
+                    'unique_code' => $locked->unique_code,
+                    'total_transfer_cents' => $expectedTransferCents,
+                    'verified_amount_cents' => $actualVerifiedCents,
+                    'unique_code_revenue_cents' => $uniqueCodeRevenueCents,
                     'user_id' => $locked->user_id,
                     'notes' => $notes,
+                    'bank_received_at' => $bankReceivedAt?->toISOString(),
+                    'bank_transfer_reference' => $reference,
                 ],
                 reason: "Approval tiket topup #{$locked->id} sebesar Rp ".number_format($locked->amount_cents->toCents() / 100, 0, ',', '.')
             );
 
+            $creditedNow = true;
+
             return $locked->fresh();
         });
+
+        if ($creditedNow) {
+            app(NotificationService::class)->notifyTopupPaid($result);
+        }
+
+        return $result;
     }
 
     /**
@@ -167,7 +255,7 @@ class AdminFinanceService
                 throw new BusinessException('TOPUP_NOT_MANUAL', 'Top-up melalui payment gateway mengikuti konfirmasi pembayaran dari gateway.');
             }
 
-            if (! $locked->isPending()) {
+            if (! $locked->canReviewManualTransfer()) {
                 throw new BusinessException('TOPUP_NOT_PENDING', "Tiket topup #{$locked->id} sudah berstatus {$locked->status} dan tidak dapat ditolak.");
             }
 

@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 class RecordApiTrafficMiddleware
@@ -165,6 +166,12 @@ class RecordApiTrafficMiddleware
     {
         $all = $request->all();
         if (! empty($all)) {
+            array_walk_recursive($all, function (&$value) {
+                if ($value instanceof UploadedFile) {
+                    $value = sprintf('[file:%s (%d bytes)]', $value->getClientOriginalName(), (int) $value->getSize());
+                }
+            });
+
             return ApiTrafficSanitizer::sanitizePayload($all);
         }
 

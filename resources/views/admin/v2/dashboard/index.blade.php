@@ -104,20 +104,11 @@
     <section aria-labelledby="runtime-health-title"
              data-url="{{ route('admin.v2.dashboard.runtime_health') }}"
              x-data="{
-                 loading: true,
+                 loading: false,
                  error: '',
                  content: '',
-                 timer: null,
-                 init() {
-                     this.refresh();
-                     this.timer = setInterval(() => {
-                         if (!document.hidden && !this.loading) this.refresh();
-                     }, 15000);
-                 },
-                 destroy() {
-                     clearInterval(this.timer);
-                 },
                  async refresh() {
+                     if (this.loading) return;
                      this.loading = true;
                      this.error = '';
                      try {
@@ -143,7 +134,8 @@
                 Muat ulang
             </button>
         </div>
-        <p x-show="loading && !content" role="status" class="p-gutter-xl font-label text-label-sm text-on-surface-variant">Mengukur proses Laravel dan membaca antrean…</p>
+        <p x-show="!loading && !content && !error" class="p-gutter-xl font-label text-label-sm text-on-surface-variant">Klik tombol Muat ulang untuk memeriksa status proses Laravel dan antrean.</p>
+        <p x-show="loading && !content" x-cloak role="status" class="p-gutter-xl font-label text-label-sm text-on-surface-variant">Mengukur proses Laravel dan membaca antrean…</p>
         <p x-show="error" x-cloak x-text="error" role="alert" class="px-gutter-xl py-gutter-md font-label text-label-sm text-error"></p>
         <div x-html="content"></div>
     </section>

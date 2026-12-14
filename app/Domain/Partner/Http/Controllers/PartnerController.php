@@ -58,6 +58,9 @@ class PartnerController extends ApiController
         $products = Product::query()
             ->where('is_active', true)
             ->with(['category', 'provider'])
+            ->when($partner->product_catalog_mode === 'selected', function ($query) use ($partner) {
+                $query->whereHas('catalogPartners', fn ($partners) => $partners->whereKey($partner->id));
+            })
             ->when($request->query('category'), function ($q, $code) {
                 $q->whereHas('category', fn ($c) => $c->where('code', $code));
             })

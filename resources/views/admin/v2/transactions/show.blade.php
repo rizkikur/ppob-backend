@@ -38,9 +38,7 @@
 
         {{-- Top Breadcrumb & Status Bar --}}
         <div class="flex flex-wrap items-center justify-between gap-gutter-md">
-            <a href="{{ route('admin.v2.transactions.index') }}"
-               data-no-seamless
-               @click.prevent="const indexUrl = '{{ route('admin.v2.transactions.index') }}'; const indexPath = new URL(indexUrl, window.location.origin).pathname; const saved = sessionStorage.getItem('v2_tx_list_url'); let target = indexUrl; if (saved) { try { const u = new URL(saved, window.location.origin); if (u.pathname === indexPath) target = u.href; } catch (e) {} } window.Seamless ? window.Seamless.navigateTo(target) : (window.location.href = target)"
+            <a href="{{ $listUrl }}"
                class="min-h-10 px-gutter-md py-gutter-xs rounded-md border border-outline bg-surface-card hover:bg-surface-container font-label text-label-sm text-on-surface inline-flex items-center gap-gutter-sm transition-colors">
                 <span class="material-symbols-outlined text-title-md">arrow_back</span>
                 <span>Kembali ke Daftar Transaksi</span>
@@ -134,6 +132,10 @@
                                     </span>
                                 @endif
                             </div>
+                        </div>
+                        <div class="sm:col-span-2 flex flex-col gap-gutter-xs">
+                            <span class="font-label text-label-sm text-on-surface-variant">Reference ID</span>
+                            <span class="font-mono text-mono-md text-on-surface">{{ $transaction->reference_no ?? '-' }}</span>
                         </div>
                         <div class="sm:col-span-2 flex flex-col gap-gutter-xs">
                             <span class="font-label text-label-sm text-on-surface-variant">Idempotency Key</span>
@@ -516,14 +518,14 @@
                 <h3 class="font-headline text-headline-md text-on-surface">Override Status Transaksi</h3>
                 <form method="POST" action="{{ route('admin.v2.transactions.override', $transaction) }}" class="flex flex-col gap-gutter-md">
                     @csrf
-                    <div>
-                        <label class="block font-label text-label-sm text-on-surface-variant mb-1">Status Baru</label>
-                        <select name="status" required class="w-full min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface">
-                            <option value="success">Sukses</option>
-                            <option value="failed">Gagal</option>
-                            <option value="pending">Pending</option>
-                        </select>
-                    </div>
+                    <x-admin.v2.select
+                        id="override_status_v2"
+                        name="status"
+                        label="Status Baru"
+                        value="success"
+                        :includeBlank="false"
+                        :searchable="false"
+                        :options="[['value' => 'success', 'label' => 'Sukses'], ['value' => 'failed', 'label' => 'Gagal'], ['value' => 'pending', 'label' => 'Pending']]" />
                     <div>
                         <label class="block font-label text-label-sm text-on-surface-variant mb-1">Alasan Audit *</label>
                         <input type="text" name="reason" required placeholder="Alasan perubahan status..." class="w-full min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface">

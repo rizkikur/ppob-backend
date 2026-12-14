@@ -6,16 +6,28 @@ use App\Domain\Shared\Http\ApiController;
 use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Wallet\Http\Requests\TopupRequestForm;
 use App\Domain\Wallet\Http\Resources\TopupResource;
+use App\Domain\Wallet\Models\ManualTopupDestination;
 use App\Domain\Wallet\Models\TopupRequest;
 use App\Domain\Wallet\Services\TopupService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class TopupController extends ApiController
 {
     public function __construct(
         private readonly TopupService $topupService
     ) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $paginator = TopupRequest::query()
+            ->where('user_id', $request->user()->id)
+            ->orderByDesc('id')
+            ->paginate(15);
+
+        return $this->paginated($paginator, fn ($t) => new TopupResource($t));
+    }
 
     public function show(Request $request, int $id): JsonResponse
     {
@@ -49,10 +61,45 @@ class TopupController extends ApiController
     }
 
     /**
+     * POST /wallet/topup/{id}/proof — Unggah bukti transfer manual.
+     */
+    public function uploadProof(Request $request, int $id): JsonResponse
+    {
+        $topup = TopupRequest::query()
+            ->where('user_id', $request->user()->id)
+            ->find($id);
+
+        if ($topup === null) {
+            return $this->notFound('Top-up tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'proof' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        $updated = $this->topupService->uploadProof($topup, $validated['proof']);
+
+        return $this->success(new TopupResource($updated));
+    }
+
+    /**
      * GET /wallet/channels — Daftar metode/channel pembayaran top-up aktif.
      */
     public function channels(): JsonResponse
     {
+        $destinations = Cache::rememberForever('manual_topup_destinations_active', function () {
+            return ManualTopupDestination::query()
+                ->where('is_active', true)
+                ->orderBy('bank_name')
+                ->get(['id', 'bank_name', 'account_number', 'account_name'])
+                ->map(fn (ManualTopupDestination $dest) => [
+                    'id' => $dest->id,
+                    'bank_name' => $dest->bank_name,
+                    'account_number' => $dest->account_number,
+                    'account_name' => $dest->account_name,
+                ])
+                ->all();
+        });
         $channels = [
             [
                 'group' => 'Virtual Account',
@@ -150,22 +197,22 @@ class TopupController extends ApiController
             ],
             [
                 'group' => 'Transfer Bank Manual',
-                'items' => [
-                    [
-                        'code' => 'manual_bca',
-                        'name' => 'Transfer Bank BCA (Konfirmasi Manual)',
-                        'method' => 'manual_transfer',
-                        'payment_gateway' => null,
-                        'account_number' => '1234567890',
-                        'account_name' => 'PT PPOB INDONESIA SEJAHTERA',
-                        'min_amount_cents' => 5000000,
-                        'max_amount_cents' => 10000000000,
-                        'fee_cents' => 0,
-                        'fee_display' => 'Gratis',
-                        'fee_type' => 'flat',
-                        'is_active' => true,
-                    ],
-                ],
+                'items' => collect($destinations)->map(fn (array $dest) => [
+                    'code' => 'manual_'.strtolower(preg_replace('/[^a-zA-Z0-9]+/', '_', $dest['bank_name'])).'_'.$dest['id'],
+                    'name' => 'Transfer '.$dest['bank_name'].' (Konfirmasi Manual)',
+                    'method' => 'manual_transfer',
+                    'payment_gateway' => null,
+                    'destination_id' => $dest['id'],
+                    'bank_name' => $dest['bank_name'],
+                    'account_number' => $dest['account_number'],
+                    'account_name' => $dest['account_name'],
+                    'min_amount_cents' => 5000000,
+                    'max_amount_cents' => 10000000000,
+                    'fee_cents' => 0,
+                    'fee_display' => 'Gratis',
+                    'fee_type' => 'flat',
+                    'is_active' => true,
+                ])->values()->all(),
             ],
         ];
 

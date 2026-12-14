@@ -69,8 +69,10 @@
                         ['route' => 'admin.v2.products.index', 'match' => 'admin.v2.products.*', 'icon' => 'inventory_2', 'label' => 'Produk & Harga'],
                         ['route' => 'admin.v2.promo.index', 'match' => 'admin.v2.promo.*', 'icon' => 'local_offer', 'label' => 'Promo & Cashback'],
                         ['route' => 'admin.v2.providers.index', 'match' => 'admin.v2.providers.*', 'icon' => 'hub', 'label' => 'Supplier'],
+                        ['route' => 'admin.v2.response_codes.index', 'match' => 'admin.v2.response_codes.*', 'icon' => 'code', 'label' => 'Response Code'],
                         ['route' => 'admin.v2.traffic.index', 'match' => 'admin.v2.traffic.*', 'icon' => 'monitoring', 'label' => 'Monitoring'],
                         ['route' => 'admin.v2.audit_logs.index', 'match' => 'admin.v2.audit_logs.*', 'icon' => 'history', 'label' => 'Audit Trail Log'],
+                        ['route' => 'admin.v2.api_controls.index', 'match' => 'admin.v2.api_controls.*', 'icon' => 'toggle_on', 'label' => 'Kontrol API', 'apiControlsOnly' => true],
                         ['route' => 'admin.v2.profile', 'match' => 'admin.v2.profile*', 'icon' => 'settings', 'label' => 'Pengaturan'],
                     ];
                     $adminUser = auth('admin')->user();
@@ -82,6 +84,9 @@
                 <nav id="admin-v2-nav" aria-label="Menu Admin" class="flex flex-col gap-gutter-xs overflow-y-auto pr-1">
                     @foreach($navItems as $item)
                         @if(!empty($item['financeOnly']) && !$canFinance)
+                            @continue
+                        @endif
+                        @if(!empty($item['apiControlsOnly']) && !$adminUser?->isSuperAdmin())
                             @continue
                         @endif
                         @php $isActive = request()->routeIs($item['match']); @endphp
@@ -186,6 +191,8 @@
             let hoverTimeout = null;
             let progressTimer = null;
             let activePrefetchController = null;
+            let activePrefetchUrl = null;
+            let activePrefetchPromise = null;
             let activeNavController = null;
 
             function startProgress() {
@@ -226,23 +233,40 @@
                 }
             }
 
-            async function prefetch(url) {
+            async function prefetch(rawUrl) {
+                const url = new URL(rawUrl, window.location.origin).href;
                 if (prefetchCache.has(url)) {
                     const item = prefetchCache.get(url);
-                    if (Date.now() - item.time < 30000) return;
+                    if (Date.now() - item.time < 30000) return item.html;
+                }
+                if (activePrefetchUrl === url && activePrefetchPromise) {
+                    return activePrefetchPromise;
                 }
                 if (activePrefetchController) activePrefetchController.abort();
-                activePrefetchController = new AbortController();
-                try {
-                    const res = await fetch(url, {
-                        headers: { 'X-Seamless-Prefetch': '1', 'Accept': 'text/html' },
-                        signal: activePrefetchController.signal
-                    });
-                    if (res.ok) {
-                        const html = await res.text();
-                        prefetchCache.set(url, { html, time: Date.now() });
+                const controller = new AbortController();
+                activePrefetchController = controller;
+                activePrefetchUrl = url;
+                activePrefetchPromise = (async () => {
+                    try {
+                        const res = await fetch(url, {
+                            headers: { 'X-Seamless-Prefetch': '1', 'Accept': 'text/html' },
+                            signal: controller.signal
+                        });
+                        if (res.ok && !res.redirected) {
+                            const html = await res.text();
+                            prefetchCache.set(url, { html, time: Date.now() });
+                            return html;
+                        }
+                    } catch (e) {}
+                    return null;
+                })().finally(() => {
+                    if (activePrefetchController === controller) {
+                        activePrefetchController = null;
+                        activePrefetchUrl = null;
+                        activePrefetchPromise = null;
                     }
-                } catch (e) {}
+                });
+                return activePrefetchPromise;
             }
 
             function updateActiveSidebarLink(targetUrl) {
@@ -271,20 +295,28 @@
 
             async function navigateTo(targetUrl, updateHistory = true) {
                 const url = new URL(targetUrl, window.location.origin).href;
-                if (activePrefetchController) {
-                    activePrefetchController.abort();
-                    activePrefetchController = null;
-                }
                 if (activeNavController) activeNavController.abort();
                 activeNavController = new AbortController();
 
                 window.dispatchEvent(new CustomEvent('seamless:before-swap'));
                 startProgress();
 
+                const currentMain = document.querySelector('main');
+                if (currentMain) currentMain.style.opacity = '0.7';
+
                 let html = null;
                 if (prefetchCache.has(url)) {
                     const cached = prefetchCache.get(url);
                     if (Date.now() - cached.time < 30000) html = cached.html;
+                }
+
+                if (!html && activePrefetchUrl === url && activePrefetchPromise) {
+                    html = await activePrefetchPromise;
+                } else if (activePrefetchController && activePrefetchUrl !== url) {
+                    activePrefetchController.abort();
+                    activePrefetchController = null;
+                    activePrefetchUrl = null;
+                    activePrefetchPromise = null;
                 }
 
                 if (!html) {
@@ -309,7 +341,6 @@
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(html, 'text/html');
                 const newMain = doc.querySelector('main');
-                const currentMain = document.querySelector('main');
                 if (!newMain || !currentMain) {
                     window.location.href = url;
                     return;
@@ -320,6 +351,7 @@
                 }
 
                 currentMain.innerHTML = newMain.innerHTML;
+                currentMain.style.opacity = '1';
                 document.title = doc.title || document.title;
 
                 const newHeaderTitle = doc.getElementById('v2-page-title');
@@ -329,12 +361,20 @@
                 if (updateHistory) window.history.pushState({}, '', url);
 
                 currentMain.querySelectorAll('script').forEach(oldScript => {
-                    const newScript = document.createElement('script');
-                    if (oldScript.src) newScript.src = oldScript.src;
-                    else newScript.textContent = oldScript.textContent;
-                    const nonce = oldScript.getAttribute('nonce');
-                    if (nonce) newScript.setAttribute('nonce', nonce);
-                    oldScript.parentNode.replaceChild(newScript, oldScript);
+                    if (oldScript.src) {
+                        const newScript = document.createElement('script');
+                        newScript.src = oldScript.src;
+                        oldScript.parentNode.replaceChild(newScript, oldScript);
+                    } else {
+                        const code = oldScript.textContent || oldScript.innerHTML;
+                        if (code && code.trim()) {
+                            try {
+                                (0, eval)(code);
+                            } catch (e) {
+                                console.error('Error executing inline script:', e);
+                            }
+                        }
+                    }
                 });
 
                 if (window.Alpine) {
@@ -352,7 +392,7 @@
             }
 
             document.addEventListener('click', (e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 const a = e.target.closest('a');
                 if (isV2InternalLink(a)) {
                     e.preventDefault();

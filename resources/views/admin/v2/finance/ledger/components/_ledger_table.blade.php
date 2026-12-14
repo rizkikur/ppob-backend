@@ -5,7 +5,7 @@
             <thead>
                 <tr class="bg-surface border-b border-outline-variant">
                     <th class="px-gutter-xl py-gutter-md font-label text-label-sm text-on-surface-variant">Waktu &amp; ID Jurnal</th>
-                    <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant">Akun Agen/Klien</th>
+                    <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant">Pengguna / Akun</th>
                     <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant">Keterangan &amp; Referensi</th>
                     <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant text-right">Nominal</th>
                     <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant text-right">Saldo Akhir</th>

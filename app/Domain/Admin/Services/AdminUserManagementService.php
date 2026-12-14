@@ -5,12 +5,15 @@ namespace App\Domain\Admin\Services;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
+use App\Domain\Notification\Models\UserNotification;
+use App\Domain\Notification\Services\NotificationService;
 use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Wallet\Models\Wallet;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class AdminUserManagementService
 {
@@ -47,7 +50,11 @@ class AdminUserManagementService
                 'tier' => fn ($q) => $q->select(['id', 'name', 'label']),
                 'wallet' => fn ($q) => $q->select(['id', 'user_id', 'balance_cents']),
             ])
-            ->withCount('transactions');
+            ->withCount([
+                'transactions as transactions_this_month_count' => fn ($q) => $q
+                    ->where('created_at', '>=', now()->startOfMonth())
+                    ->where('created_at', '<', now()->addMonth()->startOfMonth()),
+            ]);
 
         if (! empty($filters['search'])) {
             $search = trim((string) $filters['search']);
@@ -186,6 +193,48 @@ class AdminUserManagementService
         );
 
         return $user;
+    }
+
+    /**
+     * Update user phone number safely, revoke active tokens, and log audit trail.
+     */
+    public function updateUserPhone(User $user, string $newPhone, Admin $admin, string $reason): User
+    {
+        return DB::transaction(function () use ($user, $newPhone, $admin, $reason): User {
+            /** @var User $lockedUser */
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $oldPhone = $lockedUser->phone;
+
+            $lockedUser->update([
+                'phone' => $newPhone,
+            ]);
+
+            // Revoke all Sanctum sessions so the old number/device must re-authenticate
+            $lockedUser->tokens()->delete();
+
+            $this->auditLogService->log(
+                admin: $admin,
+                action: 'user.phone_updated',
+                target: $lockedUser,
+                changes: [
+                    'phone' => [
+                        'old' => $oldPhone,
+                        'new' => $newPhone,
+                    ],
+                ],
+                reason: $reason
+            );
+
+            app(NotificationService::class)->send(
+                $lockedUser->id,
+                UserNotification::CATEGORY_NOTIFICATION,
+                UserNotification::TYPE_SECURITY,
+                'Nomor HP Akun Diperbarui',
+                "Nomor HP akun Anda telah diperbarui oleh Admin menjadi {$newPhone}. Silakan login ulang dengan nomor baru."
+            );
+
+            return $lockedUser->fresh(['tier']);
+        });
     }
 
     /**

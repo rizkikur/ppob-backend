@@ -39,7 +39,7 @@ class ExportTransactionsJob implements ShouldQueue
         $disk = Storage::disk('local');
         $disk->makeDirectory('exports');
 
-        $relativePath = 'exports/' . $this->exportJob->id . '_' . $this->exportJob->filename;
+        $relativePath = 'exports/'.$this->exportJob->id.'_'.$this->exportJob->filename;
         $fullPath = $disk->path($relativePath);
 
         $handle = @fopen($fullPath, 'w');
@@ -48,12 +48,13 @@ class ExportTransactionsJob implements ShouldQueue
                 'status' => TransactionExportJob::STATUS_FAILED,
                 'error_message' => 'Gagal membuat file export di storage server.',
             ]);
+
             return;
         }
 
         try {
             // Tulis UTF-8 BOM untuk kompatibilitas Excel
-            fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
 
             // Tulis Header Kolom
             fputcsv($handle, [
@@ -80,7 +81,7 @@ class ExportTransactionsJob implements ShouldQueue
             ]);
 
             $filters = $this->exportJob->filters ?? [];
-            $query = $transactionService->buildQuery($filters);
+            $query = $transactionService->buildQuery($filters, exactSearch: ($filters['_exact_search'] ?? false) === true);
 
             // Hitung total data untuk tracking progress
             $totalRows = (clone $query)->count();
@@ -102,7 +103,7 @@ class ExportTransactionsJob implements ShouldQueue
                         $trx->user?->name ?? 'Guest',
                         $trx->user?->phone ?? '-',
                         $trx->user?->userTier?->label ?? $trx->user?->userTier?->name ?? '-',
-                        $trx->product?->name ?? 'SKU #' . $trx->product_id,
+                        $trx->product?->name ?? 'SKU #'.$trx->product_id,
                         $trx->product?->sku_code ?? '-',
                         $trx->customer_number,
                         $baseCost,
@@ -141,7 +142,7 @@ class ExportTransactionsJob implements ShouldQueue
                 fclose($handle);
             }
 
-            Log::error('ExportTransactionsJob failed: ' . $e->getMessage(), [
+            Log::error('ExportTransactionsJob failed: '.$e->getMessage(), [
                 'job_id' => $this->exportJob->id,
                 'trace' => $e->getTraceAsString(),
             ]);

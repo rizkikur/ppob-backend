@@ -9,8 +9,6 @@ use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Models\AdminAuditLog;
 use App\Domain\Admin\Services\AdminTransactionManagementService;
 use App\Domain\Partner\Models\Partner;
-use App\Domain\Product\Models\Operator;
-use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Services\TransactionEventStreamer;
@@ -52,14 +50,11 @@ class AdminTransactionController extends Controller
         }
 
         $transactions = $this->transactionService->filterTransactions($filters);
-        $isV2 = $request->routeIs('admin.v2.*');
-        $txSummary = $isV2 ? $this->transactionService->getFilteredSummary($filters) : null;
 
         // Render partial table only for Live Auto-Refresh or AJAX
         if ($request->ajax() || $request->header('X-Live-Refresh') === '1' || $request->query('live') === '1') {
             return view($this->adminView('admin.transactions.components._transaction_table'), [
                 'transactions' => $transactions,
-                'txSummary' => $txSummary,
             ]);
         }
 
@@ -72,12 +67,6 @@ class AdminTransactionController extends Controller
             'partners' => $partners,
             'filters' => $filters,
         ];
-
-        if ($isV2) {
-            $viewData['txSummary'] = $txSummary;
-            $viewData['operators'] = collect(Cache::remember('admin:dropdown:operators:arr', 300, fn () => Operator::query()->active()->toBase()->select(['id', 'name'])->orderBy('name')->get()->map(fn ($r) => (array) $r)->all()))->map(fn ($r) => (object) $r);
-            $viewData['productCodes'] = Cache::remember('admin:dropdown:product_codes:arr', 300, fn () => Product::query()->toBase()->select(['sku_code', 'name'])->orderBy('sku_code')->get()->map(fn ($r) => (array) $r)->all());
-        }
 
         return view($this->adminView('admin.transactions.index'), $viewData);
     }

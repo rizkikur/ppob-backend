@@ -97,18 +97,35 @@
                 <input name="supplier_sku" required maxlength="50" placeholder="SKU supplier" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"><input name="name" required maxlength="150" placeholder="Nama produk" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"><input name="category_name" maxlength="50" placeholder="Kategori" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"><input type="number" name="cost" min="0" step="0.01" required placeholder="Modal Rp" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"><x-admin.v2.select name="status" :value="$upstreamProduct->status ?? 'active'" :includeBlank="false" :options="collect(['active', 'inactive', 'empty', 'maintenance'])->map(fn ($s) => ['value' => $s, 'label' => $s])->all()" /><input name="inquiry_url" maxlength="255" placeholder="Inquiry URL/path (opsional)" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"><input name="payment_url" maxlength="255" placeholder="Payment URL/path (opsional)" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"><button class="min-h-10 justify-self-start rounded-md bg-primary px-gutter-lg font-label text-label-sm font-semibold text-on-primary">Simpan produk</button>
             </form></details>
         </article></div>
-<div x-show="activeTab === 'errors'" x-cloak><article class="rounded-lg border border-outline-variant bg-surface-card p-gutter-lg">
+<div x-show="activeTab === 'errors'" x-cloak x-data="{ editUpstream: '', editMessage: '', editRetryable: false }"><article class="rounded-lg border border-outline-variant bg-surface-card p-gutter-lg">
             <h2 class="font-headline text-headline-md text-on-surface">Pemetaan kode error</h2>
-            <div class="mt-gutter-lg overflow-x-auto"><table class="w-full min-w-[650px] text-left text-label-sm"><thead class="bg-surface-container text-on-surface-variant"><tr><th class="p-gutter-md">RC Supplier</th><th class="p-gutter-md">Routing RC Internal</th><th class="p-gutter-md">Retryable</th><th class="p-gutter-md">Pesan ke pengguna</th><th class="p-gutter-md">Aksi</th></tr></thead><tbody class="divide-y divide-outline-variant">
+            <div class="mt-gutter-lg overflow-x-auto"><table class="w-full min-w-[750px] text-left text-label-sm"><thead class="bg-surface-container text-on-surface-variant"><tr><th class="p-gutter-md">RC Supplier</th><th class="p-gutter-md">Keterangan Supplier</th><th class="p-gutter-md">Routing RC Internal</th><th class="p-gutter-md">Retryable</th><th class="p-gutter-md">Aksi</th></tr></thead><tbody class="divide-y divide-outline-variant">
 @forelse($provider->errorMappings as $mapping)
-<tr><td class="p-gutter-md font-mono">{{ $mapping->upstream_code }}</td><td class="p-gutter-md font-mono">{{ $mapping->internal_code }}</td><td class="p-gutter-md">{{ $mapping->is_retryable ? 'Ya' : 'Tidak' }}</td><td class="p-gutter-md">{{ $mapping->custom_message ?: ($standardErrors[$mapping->internal_code]['default_message'] ?? '-') }}</td><td class="p-gutter-md"><form method="POST" action="{{ route('admin.v2.providers.error_mappings.destroy', [$provider, $mapping]) }}" @submit.prevent="pendingForm = $el">@csrf @method('DELETE')<button class="text-error">Hapus</button></form></td></tr>
+@php($rcInfo = $standardErrors[$mapping->internal_code] ?? null)
+<tr>
+    <td class="p-gutter-md font-mono font-semibold">{{ $mapping->upstream_code }}</td>
+    <td class="p-gutter-md">{{ $mapping->custom_message ?: '-' }}</td>
+    <td class="p-gutter-md">
+        <span class="font-mono font-semibold text-primary">{{ $mapping->internal_code }}</span>
+        @if($rcInfo)
+            <span class="text-on-surface-variant"> — {{ $rcInfo['title'] ?? $rcInfo['default_message'] ?? '' }}</span>
+        @endif
+    </td>
+    <td class="p-gutter-md">{{ $mapping->is_retryable ? 'Ya' : 'Tidak' }}</td>
+    <td class="p-gutter-md">
+        <div class="flex items-center gap-3">
+            <button type="button" class="font-medium text-primary hover:underline" @click="editUpstream = @js($mapping->upstream_code); editMessage = @js($mapping->custom_message ?? ''); editRetryable = @js((bool) $mapping->is_retryable); $nextTick(() => $refs.errorForm?.scrollIntoView({ behavior: 'smooth', block: 'center' }))">Edit</button>
+            <form method="POST" action="{{ route('admin.v2.providers.error_mappings.destroy', [$provider, $mapping]) }}" @submit.prevent="pendingForm = $el">@csrf @method('DELETE')<button class="text-error hover:underline">Hapus</button></form>
+        </div>
+    </td>
+</tr>
 @empty<tr><td colspan="5" class="p-gutter-xl text-center">Belum ada pemetaan khusus.</td></tr>@endforelse
-</tbody></table></div><p class="mt-gutter-md text-label-sm text-on-surface-variant">Untuk mengubah aturan, isi kode supplier yang sama pada form berikut.</p>
-            <form method="POST" action="{{ route('admin.v2.providers.error_mappings.store', $provider) }}" class="mt-gutter-lg grid grid-cols-1 gap-gutter-sm border-t border-outline-variant pt-gutter-md sm:grid-cols-2">@csrf
-                <label class="font-label text-label-sm text-on-surface-variant">Kode upstream<input name="upstream_code" required maxlength="50" class="mt-1 min-h-10 w-full rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"></label>
-                <label class="font-label text-label-sm text-on-surface-variant">Kode internal<x-admin.v2.select name="internal_code" :options="$mappingOptions" :includeBlank="false" :value="old('internal_code', $mappingOptions->first()['value'] ?? '')" /></label>
-                <label class="font-label text-label-sm text-on-surface-variant sm:col-span-2">Pesan kustom (opsional)<input name="custom_message" maxlength="255" class="mt-1 min-h-10 w-full rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"></label>
-                <label class="inline-flex items-center gap-gutter-sm font-label text-label-sm text-on-surface"><input type="hidden" name="is_retryable" value="0"><input type="checkbox" name="is_retryable" value="1" class="h-4 w-4 accent-teal-700">Dapat dicoba ulang</label>
+</tbody></table></div><p class="mt-gutter-md text-label-sm text-on-surface-variant">Klik <strong>Edit</strong> pada baris di atas untuk mengisi form, atau isi kode supplier baru untuk menambah aturan.</p>
+            <form x-ref="errorForm" method="POST" action="{{ route('admin.v2.providers.error_mappings.store', $provider) }}" class="mt-gutter-lg grid grid-cols-1 gap-gutter-sm border-t border-outline-variant pt-gutter-md sm:grid-cols-2">@csrf
+                <label class="font-label text-label-sm text-on-surface-variant">RC Supplier<input name="upstream_code" x-model="editUpstream" required maxlength="50" placeholder="Contoh: 007" class="mt-1 min-h-10 w-full rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"></label>
+                <label class="font-label text-label-sm text-on-surface-variant">Routing RC Internal<x-admin.v2.select name="internal_code" :options="$mappingOptions" :includeBlank="false" :value="old('internal_code', $mappingOptions->first()['value'] ?? '')" /></label>
+                <label class="font-label text-label-sm text-on-surface-variant sm:col-span-2">Keterangan Supplier (opsional)<input name="custom_message" x-model="editMessage" maxlength="255" placeholder="Contoh: Nomor tujuan tidak valid" class="mt-1 min-h-10 w-full rounded-md border border-outline bg-surface px-gutter-md text-label-sm text-on-surface"></label>
+                <label class="inline-flex items-center gap-gutter-sm font-label text-label-sm text-on-surface"><input type="hidden" name="is_retryable" value="0"><input type="checkbox" name="is_retryable" value="1" x-model="editRetryable" class="h-4 w-4 accent-teal-700">Dapat dicoba ulang</label>
                 <button class="min-h-10 justify-self-start rounded-md bg-primary px-gutter-lg font-label text-label-sm font-semibold text-on-primary">Simpan mapping</button>
             </form>
         </article></div>

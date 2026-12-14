@@ -17,17 +17,14 @@
             <form action="{{ route('admin.users.tier.update', $user) }}" method="POST" class="space-y-4">
                 @csrf
                 <div>
-                    <label for="modal_user_tier_id" class="block text-xs font-semibold text-slate-300 mb-1">Pilih Tier Baru <span class="text-rose-400">*</span></label>
-                    <select id="modal_user_tier_id" name="user_tier_id" required
-                            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        @foreach($tiers as $tier)
-                            @if($tier->name !== 'partner')
-                                <option value="{{ $tier->id }}" @selected($user->user_tier_id === $tier->id)>
-                                    {{ $tier->label }} - {{ $tier->description }}
-                                </option>
-                            @endif
-                        @endforeach
-                    </select>
+                    <x-admin.v2.select
+                        id="modal_user_tier_id"
+                        name="user_tier_id"
+                        label="Pilih Tier Baru *"
+                        :value="(string) $user->user_tier_id"
+                        :includeBlank="false"
+                        :searchable="false"
+                        :options="$tiers->filter(fn ($t) => $t->name !== 'partner')->map(fn ($t) => ['value' => (string) $t->id, 'label' => $t->label.' - '.$t->description])->values()->all()" />
                     <p class="text-[10px] text-slate-500 mt-1">Perubahan tier akan otomatis menyesuaikan harga jual produk saat pengguna bertransaksi.</p>
                 </div>
 

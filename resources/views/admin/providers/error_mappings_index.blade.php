@@ -193,45 +193,46 @@
     </div>
 
     {{-- 2. Toolbar Filter & Pencarian Pemetaan Supplier --}}
-    <div class="bg-slate-900/60 backdrop-blur-md rounded-2xl border border-slate-800 p-4">
-        <form method="GET" action="{{ route('admin.error_mappings.index') }}" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+    <div class="relative z-20 bg-slate-900/60 backdrop-blur-md rounded-2xl border border-slate-800 p-4">
+        <form method="GET" action="{{ route('admin.error_mappings.index') }}" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3.5 items-end">
             {{-- Search --}}
-            <div class="md:col-span-2">
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari Response Code (RC), pesan, atau vendor..."
-                       class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+            <div class="md:col-span-2 min-w-0 flex flex-col gap-gutter-xs">
+                <label for="em_search" class="font-label text-label-sm text-on-surface-variant">Pencarian</label>
+                <input id="em_search" type="text" name="search" value="{{ request('search') }}" placeholder="Cari Response Code (RC), pesan, atau vendor..."
+                       class="w-full min-h-10 bg-surface border border-outline rounded-xl px-3.5 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors">
             </div>
 
             {{-- Filter Provider --}}
-            <div>
-                <select name="provider_id" data-admin-submit-on-change
-                        class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
-                    <option value="">Semua Provider</option>
-                    @foreach($providers as $p)
-                        <option value="{{ $p->id }}" {{ request('provider_id') == $p->id ? 'selected' : '' }}>{{ $p->name }} ({{ $p->code }})</option>
-                    @endforeach
-                </select>
+            <div class="min-w-0">
+                <x-admin.v2.select
+                    id="em_filter_provider"
+                    name="provider_id"
+                    label="Provider"
+                    placeholder="Semua Provider"
+                    :value="(string) request('provider_id', '')"
+                    :submitOnChange="true"
+                    :options="$providers->map(fn ($p) => ['value' => (string) $p->id, 'label' => $p->name.' ('.$p->code.')'])->values()->all()" />
             </div>
 
             {{-- Filter Kode Internal --}}
-            <div>
-                <select name="internal_code" data-admin-submit-on-change
-                        class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
-                    <option value="">Semua Kode Internal</option>
-                    @foreach($systemCodes as $sc)
-                        <option value="{{ $sc->slug }}" {{ request('internal_code') === $sc->slug ? 'selected' : '' }}>
-                            RC {{ $sc->rc }} &bull; {{ $sc->slug }}
-                        </option>
-                    @endforeach
-                </select>
+            <div class="min-w-0">
+                <x-admin.v2.select
+                    id="em_filter_internal"
+                    name="internal_code"
+                    label="Kode Internal"
+                    placeholder="Semua Kode Internal"
+                    :value="(string) request('internal_code', '')"
+                    :submitOnChange="true"
+                    :options="$systemCodes->map(fn ($sc) => ['value' => (string) $sc->slug, 'label' => 'RC '.$sc->rc.' • '.$sc->slug])->values()->all()" />
             </div>
 
             {{-- Tombol Aksi --}}
             <div class="flex items-center gap-2">
-                <button type="submit" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold border border-slate-700">
-                    Cari / Filter
+                <button type="submit" class="flex-1 min-h-10 py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-sm shadow-indigo-600/20 transition-colors inline-flex items-center justify-center">
+                    Filter
                 </button>
                 @if(request()->hasAny(['search', 'provider_id', 'internal_code', 'is_retryable']))
-                    <a href="{{ route('admin.error_mappings.index') }}" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white border border-slate-700" title="Reset Filter">
+                    <a href="{{ route('admin.error_mappings.index') }}" class="min-h-10 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 inline-flex items-center justify-center transition-colors" title="Reset Filter">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </a>
                 @endif
@@ -370,13 +371,14 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-300 mb-1">Tipe Status Transaksi <span class="text-rose-400">*</span></label>
-                            <select name="status_type" required
-                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                                <option value="FAILED">FAILED (Transaksi Gagal)</option>
-                                <option value="PENDING">PENDING (Antrean / Menunggu)</option>
-                                <option value="SUCCESS">SUCCESS (Transaksi Sukses)</option>
-                            </select>
+                            <x-admin.v2.select
+                                id="em_add_status_type"
+                                name="status_type"
+                                label="Tipe Status Transaksi *"
+                                value="FAILED"
+                                :includeBlank="false"
+                                :searchable="false"
+                                :options="[['value' => 'FAILED', 'label' => 'FAILED (Transaksi Gagal)'], ['value' => 'PENDING', 'label' => 'PENDING (Antrean / Menunggu)'], ['value' => 'SUCCESS', 'label' => 'SUCCESS (Transaksi Sukses)']]" />
                         </div>
                     </div>
 
@@ -439,13 +441,14 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-300 mb-1">Tipe Status Transaksi <span class="text-rose-400">*</span></label>
-                            <select name="status_type" x-model="editingSystemCode.status_type" required
-                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                                <option value="FAILED">FAILED (Transaksi Gagal)</option>
-                                <option value="PENDING">PENDING (Antrean / Menunggu)</option>
-                                <option value="SUCCESS">SUCCESS (Transaksi Sukses)</option>
-                            </select>
+                            <x-admin.v2.select
+                                id="em_edit_status_type"
+                                name="status_type"
+                                label="Tipe Status Transaksi *"
+                                x-model="editingSystemCode.status_type"
+                                :includeBlank="false"
+                                :searchable="false"
+                                :options="[['value' => 'FAILED', 'label' => 'FAILED (Transaksi Gagal)'], ['value' => 'PENDING', 'label' => 'PENDING (Antrean / Menunggu)'], ['value' => 'SUCCESS', 'label' => 'SUCCESS (Transaksi Sukses)']]" />
                         </div>
                     </div>
 
@@ -501,14 +504,12 @@
                 <form action="{{ route('admin.error_mappings.store') }}" method="POST" class="space-y-4">
                     @csrf
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Target Vendor / Supplier <span class="text-rose-400">*</span></label>
-                        <select name="provider_id" required
-                                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                            <option value="">Pilih Supplier...</option>
-                            @foreach($providers as $p)
-                                <option value="{{ $p->id }}">{{ $p->name }} ({{ $p->code }})</option>
-                            @endforeach
-                        </select>
+                        <x-admin.v2.select
+                            id="em_add_provider_id"
+                            name="provider_id"
+                            label="Target Vendor / Supplier *"
+                            placeholder="Pilih Supplier..."
+                            :options="$providers->map(fn ($p) => ['value' => (string) $p->id, 'label' => $p->name.' ('.$p->code.')'])->values()->all()" />
                     </div>
 
                     <div>
@@ -518,13 +519,13 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Kode Standar Error Internal <span class="text-rose-400">*</span></label>
-                        <select name="internal_code" required
-                                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                            @foreach($systemCodes as $sc)
-                                <option value="{{ $sc->slug }}">RC {{ $sc->rc }} &bull; {{ $sc->slug }} ({{ $sc->name }})</option>
-                            @endforeach
-                        </select>
+                        <x-admin.v2.select
+                            id="em_add_internal_code"
+                            name="internal_code"
+                            label="Kode Standar Error Internal *"
+                            :value="(string) ($systemCodes->first()?->slug ?? '')"
+                            :includeBlank="false"
+                            :options="$systemCodes->map(fn ($sc) => ['value' => (string) $sc->slug, 'label' => 'RC '.$sc->rc.' • '.$sc->slug.' ('.$sc->name.')'])->values()->all()" />
                     </div>
 
                     <div>
@@ -572,13 +573,13 @@
                     @method('PUT')
 
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Kode Standar Error Internal <span class="text-rose-400">*</span></label>
-                        <select name="internal_code" x-model="editing.internal_code" required
-                                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                            @foreach($systemCodes as $sc)
-                                <option value="{{ $sc->slug }}">RC {{ $sc->rc }} &bull; {{ $sc->slug }} ({{ $sc->name }})</option>
-                            @endforeach
-                        </select>
+                        <x-admin.v2.select
+                            id="em_edit_internal_code"
+                            name="internal_code"
+                            label="Kode Standar Error Internal *"
+                            x-model="editing.internal_code"
+                            :includeBlank="false"
+                            :options="$systemCodes->map(fn ($sc) => ['value' => (string) $sc->slug, 'label' => 'RC '.$sc->rc.' • '.$sc->slug.' ('.$sc->name.')'])->values()->all()" />
                     </div>
 
                     <div>

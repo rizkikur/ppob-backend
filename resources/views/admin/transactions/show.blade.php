@@ -332,11 +332,11 @@
                             </div>
                             <div class="flex justify-between items-center py-1 border-b border-slate-700/40">
                                 <span class="text-slate-400">Nominal Pokok</span>
-                                <span class="font-mono text-slate-300">Rp {{ number_format($transaction->inquiry->amount_cents / 100, 0, ',', '.') }}</span>
+                                <span class="font-mono text-slate-300">{{ $transaction->inquiry->amount_cents ? $transaction->inquiry->amount_cents->format() : 'Rp 0' }}</span>
                             </div>
                             <div class="flex justify-between items-center py-1">
                                 <span class="text-slate-400">Admin Fee Tagihan</span>
-                                <span class="font-mono text-slate-300">Rp {{ number_format($transaction->inquiry->admin_fee_cents / 100, 0, ',', '.') }}</span>
+                                <span class="font-mono text-slate-300">{{ $transaction->inquiry->admin_fee_cents ? $transaction->inquiry->admin_fee_cents->format() : 'Rp 0' }}</span>
                             </div>
                         </div>
                     </div>

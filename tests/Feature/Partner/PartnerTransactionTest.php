@@ -175,6 +175,35 @@ class PartnerTransactionTest extends TestCase
         $this->assertEquals(4950000, $item2['price']);
     }
 
+    public function test_selected_partner_catalog_only_lists_allowed_products_and_rejects_hidden_skus(): void
+    {
+        $this->partner->update(['product_catalog_mode' => 'selected']);
+        $this->partner->catalogProducts()->attach($this->productPrepaid->id);
+
+        $catalogHeaders = $this->partnerHeaders($this->partner, 'GET', '/partner/products');
+        $catalog = $this->getJson('/partner/products', $catalogHeaders);
+
+        $catalog->assertOk()
+            ->assertJsonFragment(['sku_code' => 'TELKOMSEL20'])
+            ->assertJsonMissing(['sku_code' => 'TELKOMSEL50']);
+
+        $payload = [
+            'sku_code' => 'TELKOMSEL50',
+            'customer_number' => '081234567890',
+        ];
+        $transactionHeaders = $this->partnerHeaders(
+            $this->partner,
+            'POST',
+            '/partner/transactions',
+            $payload,
+            'hidden-product-access-test'
+        );
+
+        $this->postJson('/partner/transactions', $payload, $transactionHeaders)
+            ->assertNotFound()
+            ->assertJson(['error_code' => 'PRODUCT_NOT_FOUND']);
+    }
+
     public function test_create_transaction_requires_idempotency_key(): void
     {
         $payload = [

@@ -40,7 +40,7 @@ class ProcessTransactionJob implements ShouldQueue
 
         $product = $tx->product;
         $supplier = $tx->supplier ?? $product?->provider;
-        $lookupRef = class_basename($supplier?->driver ?? '') === class_basename(MLinkGatewayDriver::class) ? (string) $tx->id : null;
+        $lookupRef = class_basename($supplier?->driver ?? '') === class_basename(MLinkGatewayDriver::class) ? $tx->reference_no : null;
         if (! $transactionService->claimForProcessing($tx, $lookupRef)) {
             return;
         }
@@ -50,7 +50,7 @@ class ProcessTransactionJob implements ShouldQueue
                 $product,
                 $tx->customer_number,
                 $tx->amount_cents,
-                (string) $tx->id,
+                $tx->reference_no,
                 $supplier
             );
 

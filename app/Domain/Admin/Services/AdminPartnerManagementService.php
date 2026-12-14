@@ -41,12 +41,11 @@ class AdminPartnerManagementService
                 'id',
                 'user_id',
                 'name',
-                'code',
                 'api_key',
                 'protocol',
                 'response_mode',
                 'rate_limit_rpm',
-                'ip_whitelist',
+                'allowed_ips',
                 'is_active',
                 'created_at',
             ])
@@ -275,6 +274,42 @@ class AdminPartnerManagementService
         return $plainSecret;
     }
 
+    /** Replace the partner IP whitelist as one audited operation. */
+    public function updateIpWhitelist(Partner $partner, array $ips, Admin $admin): void
+    {
+        $oldIps = $partner->allowed_ips ?? [];
+        $newIps = array_values(array_unique($ips));
+
+        $partner->update(['allowed_ips' => $newIps === [] ? null : $newIps]);
+        Cache::forget("partner:ip:{$partner->id}");
+
+        $this->auditLogService->log(
+            admin: $admin,
+            action: 'partner.ip_whitelist_updated',
+            target: $partner,
+            changes: ['old' => $oldIps, 'new' => $newIps],
+            reason: "Memperbarui IP whitelist mitra {$partner->name}"
+        );
+    }
+
+    /** Update callback URL and optionally rotate its encrypted secret. */
+    public function updateWebhookSettings(Partner $partner, ?string $callbackUrl, ?string $callbackSecret, Admin $admin): void
+    {
+        $partner->callback_url = $callbackUrl;
+        if ($callbackSecret !== null && $callbackSecret !== '') {
+            $partner->callback_secret = encrypt($callbackSecret);
+        }
+        $partner->save();
+
+        $this->auditLogService->log(
+            admin: $admin,
+            action: 'partner.webhook_settings_updated',
+            target: $partner,
+            changes: ['callback_url' => $callbackUrl, 'callback_secret_updated' => $callbackSecret !== null && $callbackSecret !== ''],
+            reason: "Memperbarui pengaturan callback webhook mitra {$partner->name}"
+        );
+    }
+
     /**
      * Add IP or CIDR to whitelist.
      */
@@ -405,6 +440,65 @@ class AdminPartnerManagementService
         return $customPrice;
     }
 
+    public function updateProductCatalogMode(Partner $partner, string $mode, Admin $admin): void
+    {
+        $oldMode = $partner->product_catalog_mode ?? 'all';
+        if ($oldMode === $mode) {
+            return;
+        }
+
+        $partner->update(['product_catalog_mode' => $mode]);
+
+        $this->auditLogService->log(
+            admin: $admin,
+            action: 'partner.product_catalog_mode_updated',
+            target: $partner,
+            changes: ['old' => $oldMode, 'new' => $mode],
+            reason: "Mengubah mode katalog produk mitra {$partner->name}"
+        );
+    }
+
+    public function allowProductInCatalog(Partner $partner, Product $product, Admin $admin): void
+    {
+        $inserted = DB::table('partner_product_accesses')->insertOrIgnore([
+            'partner_id' => $partner->id,
+            'product_id' => $product->id,
+            'created_at' => now(),
+        ]);
+
+        if ($inserted === 0) {
+            return;
+        }
+
+        $this->auditLogService->log(
+            admin: $admin,
+            action: 'partner.product_catalog_product_added',
+            target: $partner,
+            changes: ['product_id' => $product->id, 'sku_code' => $product->sku_code],
+            reason: "Mengizinkan SKU {$product->sku_code} untuk mitra {$partner->name}"
+        );
+    }
+
+    public function removeProductFromCatalog(Partner $partner, Product $product, Admin $admin): void
+    {
+        $removed = DB::table('partner_product_accesses')
+            ->where('partner_id', $partner->id)
+            ->where('product_id', $product->id)
+            ->delete();
+
+        if ($removed === 0) {
+            return;
+        }
+
+        $this->auditLogService->log(
+            admin: $admin,
+            action: 'partner.product_catalog_product_removed',
+            target: $partner,
+            changes: ['product_id' => $product->id, 'sku_code' => $product->sku_code],
+            reason: "Menghapus SKU {$product->sku_code} dari katalog mitra {$partner->name}"
+        );
+    }
+
     /**
      * Trigger manual replay/retry of a webhook delivery.
      */
@@ -469,6 +563,8 @@ class AdminPartnerManagementService
      */
     public function deleteRoutingRule(Partner $partner, PartnerRoutingRule $rule, Admin $admin): void
     {
+        abort_unless($rule->partner_id === $partner->id, 404);
+
         DB::transaction(function () use ($partner, $rule, $admin) {
             $catCode = $rule->category_code ?? 'global';
             $rule->delete();

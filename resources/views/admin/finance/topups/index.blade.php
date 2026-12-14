@@ -3,7 +3,7 @@
 @section('title', 'Top-Up Saldo')
 
 @section('content')
-<div class="space-y-6" x-data="v1AsyncExport('{{ route('admin.exports.async', 'topups') }}')">
+<div class="space-y-6 min-w-0 max-w-full overflow-x-hidden" x-data="v1AsyncExport('{{ route('admin.exports.async', 'topups') }}')">
     <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h1 class="text-3xl font-semibold tracking-tight text-white">Top-Up Saldo</h1>
@@ -37,22 +37,24 @@
         <div class="min-w-48 flex-1">
             <label for="topup-search" class="mb-1 block text-sm font-medium text-slate-300">Cari tiket</label>
             <input id="topup-search" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="ID tiket, nama, nomor HP, atau referensi"
-                   class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus-visible:outline-indigo-400">
+                   class="w-full min-h-10 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
         </div>
-        <div>
-            <label for="topup-status" class="mb-1 block text-sm font-medium text-slate-300">Status</label>
-            <select id="topup-status" name="status" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus-visible:outline-indigo-400">
-                @foreach(['' => 'Semua status', 'pending' => 'Menunggu', 'paid' => 'Dibayar', 'failed' => 'Gagal atau ditolak', 'expired' => 'Kedaluwarsa'] as $value => $label)
-                    <option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>
-                @endforeach
-            </select>
+        <div class="w-full sm:w-52">
+            <x-admin.v2.select
+                id="topup-status"
+                name="status"
+                label="Status"
+                placeholder="Semua status"
+                :value="(string) ($filters['status'] ?? '')"
+                :searchable="false"
+                :options="[['value' => 'pending', 'label' => 'Menunggu'], ['value' => 'paid', 'label' => 'Dibayar'], ['value' => 'failed', 'label' => 'Gagal atau ditolak'], ['value' => 'expired', 'label' => 'Kedaluwarsa']]" />
         </div>
-        <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">Terapkan</button>
-        <a href="{{ route('admin.finance.topups.index') }}" class="px-2 py-2 text-sm text-slate-300 hover:text-white">Reset</a>
+        <button type="submit" class="min-h-10 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 transition-colors">Terapkan</button>
+        <a href="{{ route('admin.finance.topups.index') }}" class="min-h-10 inline-flex items-center px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm text-slate-300 hover:text-white transition-colors">Reset</a>
     </form>
 
-    <section class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900" aria-label="Daftar tiket top-up">
-        <div class="overflow-x-auto">
+    <section class="min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-slate-900" aria-label="Daftar tiket top-up">
+        <div class="w-full max-w-full overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <thead class="bg-slate-800/70 text-slate-300">
                     <tr>
@@ -78,14 +80,36 @@
                             <td class="px-4 py-3">
                                 {{ $topup->isManualTransfer() ? 'Transfer bank manual' : ($topup->payment_gateway ?: 'Payment gateway') }}
                             </td>
-                            <td class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-white">{{ $topup->amount_cents->format() }}</td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right">
+                                @if($topup->isManualTransfer() && $topup->unique_code !== null)
+                                    <div class="font-semibold tabular-nums text-emerald-300">{{ \App\Domain\Shared\ValueObjects\Money::fromCents($topup->expectedTransferCents())->format() }}</div>
+                                    <div class="text-[11px] text-slate-400">Pokok {{ $topup->amount_cents->format() }} &middot; Kode {{ $topup->formattedUniqueCode() }}</div>
+                                @else
+                                    <div class="font-semibold tabular-nums text-white">{{ $topup->amount_cents->format() }}</div>
+                                @endif
+                            </td>
                             <td class="px-4 py-3">
-                                @include('admin.finance.topups._status')
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @include('admin.finance.topups._status')
+                                    @if($topup->hasProof())
+                                        <span class="inline-flex items-center rounded-full bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 text-[11px] font-semibold text-indigo-300">
+                                            Ada Bukti
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
                             <td class="whitespace-nowrap px-4 py-3 text-right">
-                                <a href="{{ route('admin.finance.topups.show', $topup) }}" class="font-medium text-indigo-300 hover:underline">
-                                    {{ $topup->isPending() && $topup->isManualTransfer() ? 'Tinjau tiket' : 'Lihat detail' }}
-                                </a>
+                                @if($topup->isPending() && $topup->isManualTransfer())
+                                    <a href="{{ route('admin.finance.topups.show', $topup) }}"
+                                       class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25 hover:text-white transition-colors">
+                                        <span>Tinjau tiket</span>
+                                    </a>
+                                @else
+                                    <a href="{{ route('admin.finance.topups.show', $topup) }}"
+                                       class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800 hover:text-white transition-colors">
+                                        <span>Lihat detail</span>
+                                    </a>
+                                @endif
                             </td>
                         </tr>
                     @empty

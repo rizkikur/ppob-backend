@@ -36,6 +36,7 @@
                 @if(auth('admin')->check() && (auth('admin')->user()->isSuperAdmin() || auth('admin')->user()->isFinance()))
                     <p class="px-3 pb-2 pt-5 text-xs font-semibold text-slate-500">KEUANGAN</p>
                     <a href="{{ route('admin.finance.topups.index') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"><span aria-hidden="true">＋</span>Approval Top-Up</a>
+                    <a href="{{ route('admin.finance.topup-destination.edit') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">Rekening Tujuan Top-Up</a>
                     <a href="{{ route('admin.finance.ledger.index') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"><span aria-hidden="true">≡</span>Ledger & Mutasi</a>
                     <a href="{{ route('admin.finance.reconciliation.index') }}" class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"><span aria-hidden="true">⟳</span>Rekonsiliasi</a>
                 @endif

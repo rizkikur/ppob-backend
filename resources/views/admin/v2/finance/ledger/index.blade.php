@@ -33,7 +33,7 @@
     ];
 @endphp
 
-<x-admin.v2.layouts.app title="Ledger & Mutasi" pageTitle="Keuangan — Buku Besar & Jurnal Ledger" pageSubtitle="Catatan transaksi double-entry keuangan mutasi saldo immutable untuk seluruh akun pengguna dan mitra.">
+<x-admin.v2.layouts.app title="Ledger & Mutasi" pageTitle="Keuangan — Ledger Mutasi Saldo" pageSubtitle="Riwayat kredit dan debit saldo pengguna. Setiap perubahan tercatat sebagai mutasi append-only.">
     @include('admin.v2.finance.components._subnav')
 
     {{-- Stitch Header Strip: Append-Only Audit Log + Actions --}}
@@ -45,7 +45,7 @@
             </span>
             <span class="inline-flex items-center gap-1.5 px-gutter-md py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm font-semibold">
                 <span class="material-symbols-outlined text-label-md">verified_user</span>
-                <span>Double-Entry Terverifikasi</span>
+                <span>Mutasi saldo append-only</span>
             </span>
         </div>
 
@@ -72,20 +72,20 @@
     <section aria-label="Ringkasan Jurnal Ledger" class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-lg">
         <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
             <div class="flex items-center justify-between gap-gutter-sm">
-                <span class="font-label text-label-md text-on-surface-variant">Total Kredit (Top Up &amp; Refund)</span>
+                <span class="font-label text-label-md text-on-surface-variant">Total Mutasi Kredit</span>
                 <span class="material-symbols-outlined text-title-md text-success">arrow_downward</span>
             </div>
             <span class="font-headline text-headline-lg text-success tabular-nums">+Rp {{ number_format((int) round(($ledgerMetrics['total_credit_cents'] ?? 0) / 100), 0, ',', '.') }}</span>
-            <span class="font-label text-label-sm text-on-surface-variant">Akumulasi dana masuk pada periode terpilih</span>
+            <span class="font-label text-label-sm text-on-surface-variant">Akumulasi seluruh mutasi kredit pada periode terpilih</span>
         </div>
 
         <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
             <div class="flex items-center justify-between gap-gutter-sm">
-                <span class="font-label text-label-md text-on-surface-variant">Total Debit (Transaksi Produk)</span>
+                <span class="font-label text-label-md text-on-surface-variant">Total Mutasi Debit</span>
                 <span class="material-symbols-outlined text-title-md text-error">arrow_upward</span>
             </div>
             <span class="font-headline text-headline-lg text-error tabular-nums">-Rp {{ number_format((int) round(($ledgerMetrics['total_debit_cents'] ?? 0) / 100), 0, ',', '.') }}</span>
-            <span class="font-label text-label-sm text-on-surface-variant">Akumulasi pemotongan saldo pada periode terpilih</span>
+            <span class="font-label text-label-sm text-on-surface-variant">Akumulasi seluruh mutasi debit pada periode terpilih</span>
         </div>
 
         <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
@@ -94,7 +94,7 @@
                 <span class="material-symbols-outlined text-title-md text-primary">account_balance_wallet</span>
             </div>
             <span class="font-headline text-headline-lg text-on-surface tabular-nums">Rp {{ number_format((int) round(($ledgerMetrics['total_float_cents'] ?? 0) / 100), 0, ',', '.') }}</span>
-            <span class="font-label text-label-sm text-on-surface-variant">Total saldo aktif seluruh dompet agen &amp; klien</span>
+            <span class="font-label text-label-sm text-on-surface-variant">Saldo tercatat pada seluruh dompet pengguna</span>
         </div>
     </section>
 
@@ -212,12 +212,12 @@
                 @if($mismatchCount === 0)
                     <span class="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-md bg-success-container font-mono text-mono-sm text-on-success-container border border-success/30 font-semibold">
                         <span class="material-symbols-outlined text-label-md">verified_user</span>
-                        <span>Integritas: Terverifikasi Klop</span>
+                        <span>Saldo wallet cocok dengan mutasi terakhir</span>
                     </span>
                 @else
                     <span class="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-md bg-error-container font-mono text-mono-sm text-on-error-container border border-error/30 font-semibold">
                         <span class="material-symbols-outlined text-label-md">warning</span>
-                        <span>Integritas: Tidak Klop ({{ $mismatchCount }} dompet selisih)</span>
+                        <span>Selisih saldo pada {{ $mismatchCount }} dompet</span>
                     </span>
                 @endif
             </div>
@@ -246,8 +246,8 @@
                         <dd class="mt-0.5 font-mono text-mono-sm text-on-surface" x-text="selectedEntry?.created_at"></dd>
                     </div>
                     <div>
-                        <dt class="text-on-surface-variant">Status Integritas</dt>
-                        <dd class="mt-0.5 font-mono text-mono-sm text-success font-semibold">POSTED (Immutable)</dd>
+                        <dt class="text-on-surface-variant">Status Catatan</dt>
+                        <dd class="mt-0.5 font-mono text-mono-sm text-success font-semibold">Mutasi tercatat</dd>
                     </div>
                     <div>
                         <dt class="text-on-surface-variant">Akun Terdampak</dt>

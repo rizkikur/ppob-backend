@@ -22,8 +22,12 @@ erDiagram
     transactions ||--o{ supplier_api_logs : "memiliki riwayat vendor"
     transactions ||--o{ webhook_deliveries : "mengirim ke B2B"
     partners ||--o{ transactions : "memiliki order B2B"
+    partners ||--o{ partner_product_accesses : "allowlist katalog"
+    products ||--o{ partner_product_accesses : "diizinkan untuk mitra"
     admins ||--o{ admin_audit_logs : "pelaksana audit"
 ```
+
+Katalog Partner memakai `partners.product_catalog_mode`: `all` (default, semua produk aktif tetap tersedia) atau `selected` (hanya produk yang memiliki baris pada `partner_product_accesses`). Perubahan mode tidak menghapus allowlist. Mode `selected` juga diperiksa saat transaksi dibuat, bukan hanya saat katalog API dibaca.
 
 ---
 
@@ -54,6 +58,8 @@ erDiagram
 * **`wallet_mutations`:** `wallet_id`, `user_id`, `type` (`credit` / `debit`), `amount_cents`, `balance_before_cents`, `balance_after_cents`, `category` (`transaction`, `topup`, `refund`, `adjustment`), `reference_id`, `created_at`.
   > *Catatan Keamanan:* Mutasi saldo bersifat mutlak *immutable*. Tidak boleh ada operasi `UPDATE` atau `DELETE` pada tabel ini.
 
+* **`manual_topup_destinations`:** Menyimpan banyak rekening tujuan (`bank_name`, `account_number`, `account_name`) beserta `is_active`. Hanya satu rekening aktif dipilih untuk top-up manual baru. Finance V2 menyediakan daftar, tambah, ubah, aktifkan, dan hapus; tiket top-up yang sudah dibuat menyimpan snapshot rekeningnya sendiri.
+
 ### D. Tabel `favorites`
 - Menyimpan nomor tujuan PPOB berdasarkan pemilik (`user_id`), layanan (`service`), dan provider opsional.
 - Kolom utama: `user_id` (FK ke users, cascade delete), `service`, `label` nullable, `customer_number`, `provider_code` (string kosong jika tidak ditentukan), timestamps.
@@ -71,4 +77,5 @@ erDiagram
   - `transaction_id`, `provider_slug`, `direction` (`OUTBOUND` / `INCOMING_CALLBACK`), `tracer_id`, `action`, `endpoint`, `request_payload` (json), `response_payload` (json), `http_status`, `duration_ms`, `created_at`.
 * **`admin_audit_logs`:**
   - `admin_id`, `action`, `target_type`, `target_id`, `changes` (json), `reason`, `ip_address`, `user_agent`, `created_at`.
+* **`api_availability_controls`:** Registry perubahan status untuk sakelar API yang dikonfigurasi. Kolom `key` unik, `is_enabled` default aktif, `changed_by_admin_id` mencatat admin terakhir. Kunci yang belum tersimpan dianggap aktif; perubahan dicatat ke `admin_audit_logs`.
 

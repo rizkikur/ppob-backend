@@ -94,7 +94,7 @@ class AdminPartnerController extends Controller
         // Products for custom pricing dropdown
         $availableProducts = Product::where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'sku_code', 'base_price_cents', 'customer_price_cents']);
+            ->get(['id', 'name', 'sku_code', 'base_price_cents']);
 
         $categories = ProductCategory::where('is_active', true)->orderBy('name')->get();
         $providers = Provider::where('is_active', true)->orderBy('name')->get();

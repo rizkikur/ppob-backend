@@ -13,9 +13,11 @@ use App\Domain\Auth\Http\Resources\TokenResource;
 use App\Domain\Auth\Http\Resources\UserResource;
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Services\AuthService;
+use App\Domain\Auth\Services\EmailVerificationService;
 use App\Domain\Shared\Http\ApiController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Controller autentikasi — OTP, register, verify, login, logout, me.
@@ -139,15 +141,76 @@ class AuthController extends ApiController
      * PUT /auth/profile
      * Perbarui data profil user (nama & email).
      */
-    public function updateProfile(UpdateProfileRequest $request): JsonResponse
+    public function updateProfile(UpdateProfileRequest $request, EmailVerificationService $emailVerificationService): JsonResponse
     {
         $user = $request->user();
+        $validated = $request->validated();
 
-        $user->update($request->validated());
+        $oldEmail = mb_strtolower(trim((string) $user->email));
+        $newEmail = array_key_exists('email', $validated)
+            ? mb_strtolower(trim((string) $validated['email']))
+            : $oldEmail;
+        $emailChanged = array_key_exists('email', $validated) && $newEmail !== $oldEmail;
+
+        if ($emailChanged) {
+            $validated['email_verified_at'] = null;
+        }
+
+        $user->update($validated);
+        $user = $user->fresh(['tier']);
+
+        $message = 'Profil berhasil diperbarui';
+        if ($emailChanged && $newEmail !== '') {
+            try {
+                $emailVerificationService->sendCode($user);
+                $message = 'Profil diperbarui. Kode verifikasi 6 digit telah dikirim ke email Anda.';
+            } catch (\Throwable $e) {
+                Log::warning('Gagal mengirim kode verifikasi email saat update profil', [
+                    'user_id' => $user->id,
+                    'error' => $e->getMessage(),
+                ]);
+                $message = 'Profil diperbarui, namun email verifikasi gagal dikirim. Silakan coba kirim ulang.';
+            }
+        }
 
         return $this->success(
-            new UserResource($user->fresh(['tier'])),
-            'Profil berhasil diperbarui'
+            new UserResource($user),
+            $message
+        );
+    }
+
+    /**
+     * POST /auth/email/send-verification
+     * Kirim ulang kode verifikasi 6 digit ke email user.
+     */
+    public function sendEmailVerification(Request $request, EmailVerificationService $emailVerificationService): JsonResponse
+    {
+        $emailVerificationService->sendCode($request->user());
+
+        return $this->success(
+            null,
+            'Kode verifikasi 6 digit telah dikirim ke email Anda.'
+        );
+    }
+
+    /**
+     * POST /auth/email/verify
+     * Verifikasi alamat email dengan kode OTP 6 digit.
+     */
+    public function verifyEmail(Request $request, EmailVerificationService $emailVerificationService): JsonResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'digits:6'],
+        ], [
+            'code.required' => 'Kode verifikasi wajib diisi.',
+            'code.digits' => 'Kode verifikasi harus 6 digit angka.',
+        ]);
+
+        $user = $emailVerificationService->verifyCode($request->user(), $validated['code']);
+
+        return $this->success(
+            new UserResource($user),
+            'Email berhasil diverifikasi.'
         );
     }
 

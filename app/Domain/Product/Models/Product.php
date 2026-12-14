@@ -2,12 +2,14 @@
 
 namespace App\Domain\Product\Models;
 
+use App\Domain\Partner\Models\Partner;
 use App\Domain\Ppob\Models\ProductSupplierRoute;
 use App\Domain\Shared\Casts\MoneyCast;
 use App\Domain\Shared\ValueObjects\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -107,5 +109,10 @@ class Product extends Model
     public function supplierRoutes(): HasMany
     {
         return $this->hasMany(ProductSupplierRoute::class);
+    }
+
+    public function catalogPartners(): BelongsToMany
+    {
+        return $this->belongsToMany(Partner::class, 'partner_product_accesses');
     }
 }

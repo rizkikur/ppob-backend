@@ -9,22 +9,8 @@
     $adminOptions = collect($admins ?? [])->map(fn ($a) => ['value' => $a->id, 'label' => $a->name])->values()->all();
 @endphp
 
-<x-admin.v2.layouts.app title="Riwayat Perubahan Harga" pageTitle="Riwayat &amp; Log Audit Perubahan Harga" pageSubtitle="Catatan histori perubahan HPP, penyesuaian harga jual tier, serta jejak audit otorisasi yang bersifat immutable.">
+<x-admin.v2.layouts.app title="Riwayat Perubahan Harga" pageTitle="Riwayat &amp; Log Audit Perubahan Harga" pageSubtitle="Catatan perubahan HPP, harga jual tier, dan tindakan admin yang tercatat.">
     @include('admin.v2.products.components._subnav')
-
-    {{-- Top Immutable Audit Strip --}}
-    <div class="flex flex-wrap items-center justify-between gap-gutter-md">
-        <div class="flex flex-wrap items-center gap-gutter-sm">
-            <span class="inline-flex items-center gap-1.5 px-gutter-md py-gutter-xs rounded-full bg-primary-container text-on-primary-container font-mono text-mono-sm font-semibold">
-                <span class="material-symbols-outlined text-label-md">lock</span>
-                <span>APPEND-ONLY AUDIT TRAIL</span>
-            </span>
-            <span class="inline-flex items-center gap-1.5 px-gutter-md py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm font-semibold">
-                <span class="material-symbols-outlined text-label-md">verified_user</span>
-                <span>Read-Only Immutable Log</span>
-            </span>
-        </div>
-    </div>
 
     {{-- 3 KPI Summary Cards (Stitch Riwayat Perubahan Harga) --}}
     <section class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-lg">
@@ -62,7 +48,7 @@
          class="flex flex-col gap-gutter-xl">
 
         <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg">
-            <form x-ref="filterForm" method="GET" action="{{ route('admin.v2.products.history.index') }}" @submit.prevent="submitFilter()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-md items-end">
+            <form x-ref="filterForm" method="GET" action="{{ route('admin.v2.products.history.index') }}" @submit.prevent="submitFilter()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-gutter-md items-end">
                 <div class="lg:col-span-2 flex flex-col gap-gutter-xs">
                     <label for="q" class="font-label text-label-sm text-on-surface-variant">Cari Alasan / Target ID</label>
                     <input type="search" id="q" name="q" value="{{ request('q', $filters['q'] ?? '') }}" @input.debounce.300ms="submitFilter()" placeholder="SKU, alasan perubahan..."
@@ -86,6 +72,15 @@
                     :value="(string) request('admin_id', $filters['admin_id'] ?? '')"
                     :options="$adminOptions"
                     :searchable="false" />
+
+                <div class="flex flex-col gap-gutter-xs">
+                    <label for="start_date" class="font-label text-label-sm text-on-surface-variant">Dari tanggal</label>
+                    <input type="text" inputmode="numeric" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" id="start_date" name="start_date" value="{{ request('start_date', $filters['start_date'] ?? '') }}" placeholder="YYYY-MM-DD" class="w-full min-h-10 px-gutter-md py-gutter-xs bg-surface border border-outline rounded-md font-mono text-mono-sm text-on-surface">
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                    <label for="end_date" class="font-label text-label-sm text-on-surface-variant">Sampai tanggal</label>
+                    <input type="text" inputmode="numeric" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" id="end_date" name="end_date" value="{{ request('end_date', $filters['end_date'] ?? '') }}" placeholder="YYYY-MM-DD" class="w-full min-h-10 px-gutter-md py-gutter-xs bg-surface border border-outline rounded-md font-mono text-mono-sm text-on-surface">
+                </div>
 
                 <div class="flex items-center gap-gutter-sm">
                     <button type="submit" class="flex-1 min-h-10 px-gutter-md py-gutter-xs rounded-md bg-primary text-on-primary font-label text-label-sm">Filter</button>

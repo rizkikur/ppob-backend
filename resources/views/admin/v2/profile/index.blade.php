@@ -28,18 +28,26 @@
         {{-- Update Profile Form --}}
         <div class="lg:col-span-2 bg-surface-card border border-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-lg">
             <h2 class="font-headline text-headline-md text-on-surface">Perbarui Profil</h2>
-            <form method="POST" action="{{ route('admin.profile.update') }}" class="flex flex-col gap-gutter-md">
+            <form method="POST" action="{{ route('admin.v2.profile.update') }}" class="flex flex-col gap-gutter-md">
                 @csrf
                 @method('PUT')
                 <div>
                     <label for="name" class="block font-label text-label-sm text-on-surface-variant mb-1">Nama Lengkap</label>
                     <input type="text" id="name" name="name" value="{{ old('name', $admin->name) }}" required
+                           @error('name') aria-invalid="true" aria-describedby="profile-name-error" @enderror
                            class="w-full min-h-10 px-gutter-md py-gutter-sm bg-surface border border-outline rounded-md font-label text-label-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                    @error('name')
+                        <p id="profile-name-error" class="mt-1 text-sm text-error">{{ $message }}</p>
+                    @enderror
                 </div>
                 <div>
                     <label for="email" class="block font-label text-label-sm text-on-surface-variant mb-1">Email</label>
                     <input type="email" id="email" name="email" value="{{ old('email', $admin->email) }}" required
+                           @error('email') aria-invalid="true" aria-describedby="profile-email-error" @enderror
                            class="w-full min-h-10 px-gutter-md py-gutter-sm bg-surface border border-outline rounded-md font-label text-label-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                    @error('email')
+                        <p id="profile-email-error" class="mt-1 text-sm text-error">{{ $message }}</p>
+                    @enderror
                 </div>
                 <div class="pt-gutter-sm">
                     <button type="submit" class="min-h-10 px-gutter-lg py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-md hover:opacity-90 transition-opacity">

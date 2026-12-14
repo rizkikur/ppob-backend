@@ -1,6 +1,7 @@
 @php
     $financeTabs = [
         ['route' => 'admin.v2.finance.topups.index', 'match' => 'admin.v2.finance.topups.*', 'icon' => 'payments', 'label' => 'Approval Top-Up'],
+        ['route' => 'admin.v2.finance.topup-destination.edit', 'match' => 'admin.v2.finance.topup-destination.*', 'icon' => 'account_balance', 'label' => 'Rekening Tujuan Top-Up'],
         ['route' => 'admin.v2.finance.ledger.index', 'match' => ['admin.v2.finance.ledger.*', 'admin.v2.finance.adjustments.*'], 'icon' => 'menu_book', 'label' => 'Ledger & Mutasi'],
         ['route' => 'admin.v2.finance.reconciliation.balances', 'match' => 'admin.v2.finance.reconciliation.*', 'icon' => 'account_balance', 'label' => 'Rekonsiliasi Provider'],
     ];

@@ -129,73 +129,74 @@
     </div>
 
     {{-- Filter Panel --}}
-    <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm">
+    <div class="relative z-20 p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm">
         <form x-ref="filterForm" method="GET" action="{{ route('admin.traffic.index') }}" class="space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5 items-end">
                 {{-- Search Box --}}
-                <div class="lg:col-span-2">
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Pencarian</label>
+                <div class="lg:col-span-2 flex flex-col gap-gutter-xs">
+                    <label for="traffic_search" class="font-label text-label-sm text-on-surface-variant">Pencarian</label>
                     <div class="relative">
-                        <input type="text" name="search" value="{{ $filters['search'] ?? '' }}"
+                        <input id="traffic_search" type="text" name="search" value="{{ $filters['search'] ?? '' }}"
                                placeholder="Cari Endpoint, Request ID, IP, Client..."
-                               class="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-2 pl-9 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
-                        <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                               class="w-full min-h-10 bg-surface border border-outline rounded-xl pl-9 pr-3.5 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-colors">
+                        <svg class="w-4 h-4 text-on-surface-variant absolute left-3 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </div>
                 </div>
 
                 {{-- Status Filter --}}
-                <div>
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Status HTTP</label>
-                    <select name="status_category"
-                            class="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                        <option value="">Semua Status</option>
-                        <option value="2xx" {{ ($filters['status_category'] ?? '') === '2xx' ? 'selected' : '' }}>2xx Berhasil</option>
-                        <option value="4xx" {{ ($filters['status_category'] ?? '') === '4xx' ? 'selected' : '' }}>4xx Client Error</option>
-                        <option value="5xx" {{ ($filters['status_category'] ?? '') === '5xx' ? 'selected' : '' }}>5xx Server Error</option>
-                    </select>
+                <div class="min-w-0">
+                    <x-admin.v2.select
+                        id="v1_status_category"
+                        name="status_category"
+                        label="Status HTTP"
+                        placeholder="Semua Status"
+                        :value="(string) ($filters['status_category'] ?? '')"
+                        :searchable="false"
+                        :options="[['value' => '2xx', 'label' => '2xx Berhasil'], ['value' => '4xx', 'label' => '4xx Client Error'], ['value' => '5xx', 'label' => '5xx Server Error']]" />
                 </div>
 
                 {{-- Method Filter --}}
-                <div>
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Metode HTTP</label>
-                    <select name="method"
-                            class="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                        <option value="">Semua Method</option>
-                        <option value="GET" {{ ($filters['method'] ?? '') === 'GET' ? 'selected' : '' }}>GET</option>
-                        <option value="POST" {{ ($filters['method'] ?? '') === 'POST' ? 'selected' : '' }}>POST</option>
-                        <option value="PUT" {{ ($filters['method'] ?? '') === 'PUT' ? 'selected' : '' }}>PUT</option>
-                        <option value="DELETE" {{ ($filters['method'] ?? '') === 'DELETE' ? 'selected' : '' }}>DELETE</option>
-                    </select>
+                <div class="min-w-0">
+                    <x-admin.v2.select
+                        id="v1_method"
+                        name="method"
+                        label="Metode HTTP"
+                        placeholder="Semua Method"
+                        :value="(string) ($filters['method'] ?? '')"
+                        :searchable="false"
+                        :options="[['value' => 'GET', 'label' => 'GET'], ['value' => 'POST', 'label' => 'POST'], ['value' => 'PUT', 'label' => 'PUT'], ['value' => 'DELETE', 'label' => 'DELETE']]" />
                 </div>
 
                 {{-- Client Type Filter --}}
-                <div>
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Tipe Client</label>
-                    <select name="client_type"
-                            class="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                        <option value="">Semua Client</option>
-                        <option value="mobile_user" {{ ($filters['client_type'] ?? '') === 'mobile_user' ? 'selected' : '' }}>Mobile User</option>
-                        <option value="b2b_partner" {{ ($filters['client_type'] ?? '') === 'b2b_partner' ? 'selected' : '' }}>Mitra B2B</option>
-                        <option value="vendor_callback" {{ ($filters['client_type'] ?? '') === 'vendor_callback' ? 'selected' : '' }}>Vendor Callback</option>
-                        <option value="public_guest" {{ ($filters['client_type'] ?? '') === 'public_guest' ? 'selected' : '' }}>Public / Guest</option>
-                    </select>
+                <div class="min-w-0">
+                    <x-admin.v2.select
+                        id="v1_client_type"
+                        name="client_type"
+                        label="Tipe Client"
+                        placeholder="Semua Client"
+                        :value="(string) ($filters['client_type'] ?? '')"
+                        :searchable="false"
+                        :options="[['value' => 'mobile_user', 'label' => 'Mobile User'], ['value' => 'b2b_partner', 'label' => 'Mitra B2B'], ['value' => 'vendor_callback', 'label' => 'Vendor Callback'], ['value' => 'public_guest', 'label' => 'Public / Guest']]" />
                 </div>
 
                 {{-- Date Filter --}}
-                <div>
-                    <label class="block text-xs font-medium text-slate-400 mb-1">Tanggal</label>
-                    <input type="date" name="from_date" value="{{ $filters['from_date'] ?? '' }}"
-                           class="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <div class="min-w-0">
+                    <x-admin.v2.date
+                        id="v1_from_date"
+                        name="from_date"
+                        label="Tanggal"
+                        placeholder="Pilih tanggal"
+                        :value="(string) ($filters['from_date'] ?? '')" />
                 </div>
             </div>
 
-            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800/80">
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800/80">
                 <a href="{{ route('admin.traffic.index') }}"
-                   class="px-4 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
+                   class="min-h-10 px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors inline-flex items-center justify-center">
                     Reset Filter
                 </a>
                 <button type="submit"
-                        class="px-4 py-2 rounded-xl text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-600/20">
+                        class="min-h-10 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition-colors shadow-sm shadow-indigo-600/20 inline-flex items-center justify-center">
                     Terapkan Filter
                 </button>
             </div>

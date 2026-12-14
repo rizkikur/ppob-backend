@@ -149,20 +149,22 @@
                     </div>
 
                     <div class="grid grid-cols-2 gap-gutter-md">
-                        <div>
-                            <label class="block font-label text-label-sm text-on-surface-variant mb-1">Arah Penyesuaian *</label>
-                            <select name="direction" required class="w-full min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface">
-                                <option value="increase">Naikkan Harga (+)</option>
-                                <option value="decrease">Turunkan Harga (-)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-label text-label-sm text-on-surface-variant mb-1">Tipe Nilai *</label>
-                            <select name="adjustment_type" required class="w-full min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface">
-                                <option value="fixed">Nominal Tetap (Rp)</option>
-                                <option value="percentage">Persentase (%)</option>
-                            </select>
-                        </div>
+                        <x-admin.v2.select
+                            id="bulk-direction"
+                            name="direction"
+                            label="Arah Penyesuaian *"
+                            value="increase"
+                            :includeBlank="false"
+                            :searchable="false"
+                            :options="[['value' => 'increase', 'label' => 'Naikkan Harga (+)'], ['value' => 'decrease', 'label' => 'Turunkan Harga (-)']]" />
+                        <x-admin.v2.select
+                            id="bulk-adjustment-type"
+                            name="adjustment_type"
+                            label="Tipe Nilai *"
+                            value="fixed"
+                            :includeBlank="false"
+                            :searchable="false"
+                            :options="[['value' => 'fixed', 'label' => 'Nominal Tetap (Rp)'], ['value' => 'percentage', 'label' => 'Persentase (%)']]" />
                     </div>
 
                     <div>

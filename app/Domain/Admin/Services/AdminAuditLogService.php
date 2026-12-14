@@ -24,10 +24,12 @@ class AdminAuditLogService
         ?string $ipAddress = null,
         ?string $userAgent = null,
     ): AdminAuditLog {
-        return AdminAuditLog::create([
+        $targetType = $target ? class_basename($target) : null;
+
+        $auditLog = AdminAuditLog::create([
             'admin_id' => $admin->id,
             'action' => $action,
-            'target_type' => $target ? class_basename($target) : null,
+            'target_type' => $targetType,
             'target_id' => $target ? (string) $target->getKey() : null,
             'changes' => $changes,
             'reason' => $reason,
@@ -35,6 +37,14 @@ class AdminAuditLogService
             'user_agent' => $userAgent ?? request()->userAgent() ?? 'System',
             'created_at' => now(),
         ]);
+
+        try {
+            app(AdminSummaryService::class)->recordAuditFacet($action, $targetType);
+        } catch (\Throwable) {
+            // Never fail audit logging if summary snapshot update fails
+        }
+
+        return $auditLog;
     }
 
     /**

@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'manual_topup_destination' => [
+        'bank_name' => env('MANUAL_TOPUP_BANK_NAME', 'BCA'),
+        'account_number' => env('MANUAL_TOPUP_ACCOUNT_NUMBER'),
+        'account_name' => env('MANUAL_TOPUP_ACCOUNT_NAME'),
+    ],
 
     'transaction_sku_aliases' => [
         'TELKOMSEL-5' => 'TSEL5K',

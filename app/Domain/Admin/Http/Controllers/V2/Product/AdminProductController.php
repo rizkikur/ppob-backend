@@ -6,7 +6,7 @@ use App\Domain\Admin\Http\Requests\StoreProductRequest;
 use App\Domain\Admin\Http\Requests\UpdateProductRequest;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Services\AdminProductManagementService;
-use App\Domain\Auth\Models\UserTier;
+use App\Domain\Admin\Services\AdminSummaryService;
 use App\Domain\Product\Models\Operator;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
@@ -16,12 +16,14 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class AdminProductController extends Controller
 {
     public function __construct(
-        protected AdminProductManagementService $productService
+        protected AdminProductManagementService $productService,
+        protected AdminSummaryService $summaryService
     ) {}
 
     /**
@@ -36,10 +38,9 @@ class AdminProductController extends Controller
             return view('admin.v2.products.components._product_table', compact('products'));
         }
 
-        $categories = ProductCategory::query()->orderBy('name')->get(['id', 'name']);
-        $operators = Operator::query()->active()->orderBy('name')->get(['id', 'name']);
-        $providers = Provider::query()->orderBy('name')->get(['id', 'name']);
-        $averageAdminFeeCents = (int) round((float) (Product::query()->avg('admin_fee_cents') ?? 0));
+        $categories = Cache::remember('admin:dropdown:categories:v2', 300, fn () => ProductCategory::query()->orderBy('name')->get(['id', 'name']));
+        $operators = Cache::remember('admin:dropdown:operators:v2', 300, fn () => Operator::query()->active()->orderBy('name')->get(['id', 'name']));
+        $providers = Cache::remember('admin:dropdown:providers:v2', 300, fn () => Provider::query()->orderBy('name')->get(['id', 'name']));
 
         return view('admin.v2.products.index', [
             'products' => $products,
@@ -47,12 +48,7 @@ class AdminProductController extends Controller
             'operators' => $operators,
             'providers' => $providers,
             'filters' => $filters,
-            'productKpi' => [
-                'active_count' => Product::query()->where('is_active', true)->count(),
-                'inactive_count' => Product::query()->where('is_active', false)->count(),
-                'avg_fee_rupiah' => (int) round($averageAdminFeeCents / 100),
-                'tier_count' => UserTier::query()->count(),
-            ],
+            'productKpi' => $this->summaryService->getProductKpi(),
         ]);
     }
 

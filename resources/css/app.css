@@ -57,6 +57,7 @@
 
 html.admin-theme {
     scrollbar-color: #64748b #0b0f19;
+    color-scheme: dark;
 
     /* Stitch Web Dark Mode Surface & Slate Overrides (Admin V1) */
     --color-slate-950: #0b0f19;
@@ -77,6 +78,31 @@ html.admin-theme {
 
     /* Stitch Web Dark Mode Emerald Accent */
     --color-emerald-400: #4edea3;
+
+    /* Stitch Semantic Tokens for V1 Dark Mode (shared select/date components) */
+    --st-primary: #4d8eff;
+    --st-on-primary: #ffffff;
+    --st-primary-container: #1b253b;
+    --st-on-primary-container: #adc6ff;
+    --st-accent: #fbbf24;
+    --st-on-accent: #1c1400;
+    --st-accent-container: #151d2e;
+    --st-on-accent-container: #e5e7eb;
+    --st-surface: #0b0f19;
+    --st-on-surface: #f8fafc;
+    --st-surface-card: #151d2e;
+    --st-on-surface-variant: #94a3b8;
+    --st-surface-container: #1e293b;
+    --st-outline: #334155;
+    --st-outline-variant: #222f43;
+    --st-success: #4edea3;
+    --st-on-success: #003824;
+    --st-success-container: #112a26;
+    --st-on-success-container: #4edea3;
+    --st-error: #ffb4ab;
+    --st-on-error: #690005;
+    --st-error-container: #93000a;
+    --st-on-error-container: #ffdad6;
 }
 
 /* Stitch V2 Light Mode (Default) & Dark Mode Token Overrides */
@@ -110,6 +136,7 @@ html[data-admin-ui="v2"] {
 }
 
 html[data-admin-ui="v2"].dark {
+    color-scheme: dark;
     --st-primary: #4d8eff;
     --st-on-primary: #ffffff;
     --st-primary-container: #1b253b;
@@ -159,4 +186,10 @@ html[data-admin-ui="v2"].dark {
     white-space: nowrap;
     direction: ltr;
     vertical-align: middle;
+}
+
+@layer base {
+    table thead th {
+        white-space: nowrap;
+    }
 }

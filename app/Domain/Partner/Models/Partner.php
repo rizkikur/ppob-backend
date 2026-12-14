@@ -10,6 +10,7 @@ use App\Domain\Wallet\Models\Wallet;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 
@@ -36,6 +37,7 @@ class Partner extends Model
         'response_timeout_ms',
         'callback_url',
         'callback_secret',
+        'product_catalog_mode',
     ];
 
     protected $hidden = ['secret', 'callback_secret'];
@@ -60,6 +62,20 @@ class Partner extends Model
     public function productPrices(): HasMany
     {
         return $this->hasMany(PartnerProductPrice::class);
+    }
+
+    public function catalogProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class, 'partner_product_accesses');
+    }
+
+    public function allowsProduct(Product $product): bool
+    {
+        if (($this->product_catalog_mode ?? 'all') === 'all') {
+            return true;
+        }
+
+        return $this->catalogProducts()->whereKey($product->id)->exists();
     }
 
     public function routingRules(): HasMany

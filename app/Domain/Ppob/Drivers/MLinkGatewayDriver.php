@@ -399,7 +399,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
             if ($rc !== '000' && ($body['status'] ?? '') !== 'SUCCESS') {
                 throw new BusinessException(
                     'INQUIRY_FAILED',
-                    "Inquiry PLN gagal [RC: {$rc}]: ".($body['message'] ?? $body['description'] ?? 'Nomor tidak ditemukan')
+                    $this->formatInquiryErrorMessage($body, 'Nomor tidak ditemukan')
                 );
             }
 
@@ -428,7 +428,7 @@ class MLinkGatewayDriver implements PpobProviderInterface
             if (! $succeeded || ! is_string($name) || trim($name) === '') {
                 throw new BusinessException(
                     'INQUIRY_FAILED',
-                    "Inquiry e-Wallet gagal [RC: {$rc}]: ".($body['message'] ?? $body['description'] ?? 'Akun tidak valid')
+                    $this->formatInquiryErrorMessage($body, 'Nomor tidak ditemukan')
                 );
             }
 
@@ -444,6 +444,21 @@ class MLinkGatewayDriver implements PpobProviderInterface
 
         // C. Produk Pulsa / Paket Data murni prabayar
         throw BusinessException::productTypeMismatch('postpaid', 'prepaid');
+    }
+
+    private function formatInquiryErrorMessage(array $body, string $fallback): string
+    {
+        $raw = trim((string) ($body['message'] ?? $body['description'] ?? $fallback));
+        $cleaned = preg_replace('/^Gagal\s*[-:]\s*/i', '', $raw) ?? $raw;
+        $cleaned = trim($cleaned);
+        if ($cleaned === '') {
+            $cleaned = $fallback;
+        }
+        if (! str_ends_with($cleaned, '.')) {
+            $cleaned .= '.';
+        }
+
+        return "Inquiry gagal : {$cleaned}";
     }
 
     private function isEwalletCode(string $sku): bool

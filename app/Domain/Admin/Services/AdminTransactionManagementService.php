@@ -12,6 +12,7 @@ use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -34,9 +35,9 @@ class AdminTransactionManagementService
      *
      * @param  array<string, mixed>  $filters
      */
-    public function buildQuery(array $filters)
+    public function buildQuery(array $filters, bool $exactSearch = false): Builder
     {
-        $query = Transaction::query()
+        return $this->filteredQuery($filters, $exactSearch)
             ->select([
                 'id',
                 'user_id',
@@ -67,10 +68,28 @@ class AdminTransactionManagementService
                 'supplier' => fn ($q) => $q->select(['id', 'name']),
                 'originalSupplier' => fn ($q) => $q->select(['id', 'name']),
                 'inquiry' => fn ($q) => $q->select(['id', 'customer_number']),
-            ]);
+            ])->latest('created_at');
+    }
+
+    private function filteredQuery(array $filters, bool $exactSearch): Builder
+    {
+        $query = Transaction::query();
 
         // Search Keyword (ID, customer number, provider ref, idempotency key)
-        if (! empty($filters['q'])) {
+        if ($exactSearch && ! empty($filters['q'])) {
+            $term = trim($filters['q']);
+            $query->where(function (Builder $query) use ($term) {
+                $query->where('customer_number', $term)
+                    ->orWhere('reference_no', $term)
+                    ->orWhere('provider_ref', $term)
+                    ->orWhere('idempotency_key', $term);
+
+                $id = $this->numericTransactionId($term);
+                if ($id !== null) {
+                    $query->orWhere('id', $id);
+                }
+            });
+        } elseif (! empty($filters['q'])) {
             $q = trim($filters['q']);
             $query->where(function ($sub) use ($q) {
                 if (is_numeric($q)) {
@@ -98,7 +117,18 @@ class AdminTransactionManagementService
         }
 
         // Specific ID Transaksi filter (Stitch V2)
-        if (! empty($filters['tx_id'])) {
+        if ($exactSearch && isset($filters['tx_id']) && $filters['tx_id'] !== '') {
+            $term = trim($filters['tx_id']);
+            $id = $this->numericTransactionId($term);
+            if ($id !== null) {
+                $query->where('id', $id);
+            } elseif (preg_match('/\ATRX-([0-9]+)\z/', $term, $matches) && ($id = $this->numericTransactionId($matches[1])) !== null) {
+                $query->where(fn (Builder $query) => $query->where('reference_no', $term)
+                    ->orWhere(fn (Builder $query) => $query->whereNull('reference_no')->where('id', $id)));
+            } else {
+                $query->where('reference_no', $term);
+            }
+        } elseif (! empty($filters['tx_id'])) {
             $txId = trim((string) $filters['tx_id']);
             $query->where(function ($sub) use ($txId) {
                 if (is_numeric($txId)) {
@@ -109,7 +139,9 @@ class AdminTransactionManagementService
         }
 
         // Specific Customer Number filter (Stitch V2)
-        if (! empty($filters['customer_number'])) {
+        if ($exactSearch && isset($filters['customer_number']) && $filters['customer_number'] !== '') {
+            $query->where('customer_number', trim($filters['customer_number']));
+        } elseif (! empty($filters['customer_number'])) {
             $cust = trim((string) $filters['customer_number']);
             $query->where('customer_number', 'like', "%{$cust}%");
         }
@@ -170,7 +202,18 @@ class AdminTransactionManagementService
             $query->where('created_at', '<=', Carbon::parse($filters['date_end'])->endOfDay());
         }
 
-        return $query->latest('created_at');
+        return $query;
+    }
+
+    private function numericTransactionId(string $value): ?int
+    {
+        if (! ctype_digit($value)) {
+            return null;
+        }
+
+        $id = filter_var(ltrim($value, '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $id === false ? null : $id;
     }
 
     /**
@@ -183,18 +226,37 @@ class AdminTransactionManagementService
         return $this->buildQuery($filters)->simplePaginate(25)->withQueryString();
     }
 
+    /** @param array<string, mixed> $filters */
+    public function listTransactionsV2(array $filters): Paginator
+    {
+        return $this->filteredQuery($filters, exactSearch: true)
+            ->select([
+                'id', 'reference_no', 'user_id', 'product_id', 'partner_id', 'supplier_id',
+                'customer_number', 'amount_cents', 'sell_price_cents', 'status', 'provider_response', 'created_at',
+            ])
+            ->with([
+                'user:id,name',
+                'product:id,provider_id,name,sku_code',
+                'product.provider:id,name',
+                'partner:id,name',
+                'supplier:id,name',
+            ])
+            ->latest('created_at')
+            ->orderByDesc('id')
+            ->simplePaginate(25)
+            ->withQueryString();
+    }
+
     /**
      * Compute aggregate summary totals for active transaction filters (Stitch V2).
      *
      * @param  array<string, mixed>  $filters
      * @return array{count: int, total_sell_rupiah: int, total_hpp_rupiah: int, total_profit_rupiah: int}
      */
-    public function getFilteredSummary(array $filters): array
+    public function getFilteredSummary(array $filters, bool $exactSearch = false): array
     {
-        $agg = $this->buildQuery($filters)
-            ->reorder()
+        $agg = $this->filteredQuery($filters, $exactSearch)
             ->toBase()
-            ->select([])
             ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(sell_price_cents), 0) as total_sell_cents, COALESCE(SUM(amount_cents), 0) as total_hpp_cents')
             ->first();
 

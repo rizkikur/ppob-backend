@@ -2,6 +2,7 @@
 
 namespace App\Domain\Auth\Models;
 
+use App\Domain\Transaction\Models\Transaction;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -29,6 +30,7 @@ class User extends Authenticatable
         'name',
         'phone',
         'email',
+        'email_verified_at',
         'pin_hash',
         'role',
         'fcm_token',
@@ -42,6 +44,7 @@ class User extends Authenticatable
     ];
 
     protected $casts = [
+        'email_verified_at' => 'datetime',
         'is_active' => 'boolean',
         'is_verified' => 'boolean',
     ];
@@ -73,7 +76,7 @@ class User extends Authenticatable
 
     public function transactions(): HasMany
     {
-        return $this->hasMany(\App\Domain\Transaction\Models\Transaction::class, 'user_id');
+        return $this->hasMany(Transaction::class, 'user_id');
     }
 
     // ─── Helpers ──────────────────────────────────────────

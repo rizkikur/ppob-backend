@@ -3,7 +3,7 @@
     $providerOptions = collect($providers ?? [])->map(fn ($p) => ['value' => $p->id, 'label' => $p->name])->values()->all();
 @endphp
 
-<x-admin.v2.layouts.app title="Aturan Harga" pageTitle="Mesin Aturan Harga &amp; Margin Otomatis" pageSubtitle="Hierarki resolusi harga jual (L1–L4), aturan tier pengguna, override partner B2B, dan proteksi margin minimum.">
+<x-admin.v2.layouts.app title="Aturan Harga" pageTitle="Aturan Harga &amp; Margin" pageSubtitle="Ringkasan harga khusus partner, harga tier pengguna, dan cara penyesuaian harga produk.">
     @include('admin.v2.products.components._subnav')
 
     <div x-data="{ showBulkModal: false }" class="flex flex-col gap-gutter-xl">
@@ -12,7 +12,7 @@
             <div class="flex flex-wrap items-center gap-gutter-sm">
                 <span class="inline-flex items-center gap-1.5 px-gutter-md py-gutter-xs rounded-full bg-primary-container text-on-primary-container font-mono text-mono-sm font-semibold">
                     <span class="material-symbols-outlined text-label-md">rule</span>
-                    <span>PRICING RULE ENGINE ACTIVE</span>
+                    <span>SKEMA HARGA TERSEDIA</span>
                 </span>
                 <span class="inline-flex items-center gap-1.5 px-gutter-md py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm font-semibold">
                     <span class="material-symbols-outlined text-label-md">lock</span>
@@ -32,7 +32,7 @@
             <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
                 <span class="font-label text-label-md text-on-surface-variant">Override Partner B2B (L1)</span>
                 <span class="font-headline text-headline-lg text-on-surface tabular-nums">{{ number_format($totalPartnerOverrides ?? 0, 0, ',', '.') }}</span>
-                <span class="font-label text-label-sm text-primary">Prioritas tertinggi per mitra</span>
+                <span class="font-label text-label-sm text-primary">Override aktif yang tersimpan</span>
             </div>
             <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
                 <span class="font-label text-label-md text-on-surface-variant">Matriks Harga Tier (L2)</span>
@@ -47,7 +47,7 @@
             <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
                 <span class="font-label text-label-md text-on-surface-variant">Total SKU Termonitor (L4)</span>
                 <span class="font-headline text-headline-lg text-success tabular-nums">{{ number_format($totalProducts ?? 0, 0, ',', '.') }}</span>
-                <span class="font-label text-label-sm text-on-surface-variant">0 Konflik prioritas</span>
+                <span class="font-label text-label-sm text-on-surface-variant">Produk pada katalog</span>
             </div>
         </section>
 
@@ -57,33 +57,33 @@
                 <div class="flex items-center gap-gutter-sm">
                     <span class="material-symbols-outlined text-title-lg text-primary">account_tree</span>
                     <div>
-                        <h2 class="font-headline text-headline-md text-on-surface">Hierarki Urutan Resolusi Rule Engine (L1 &rarr; L4)</h2>
-                        <p class="font-label text-label-sm text-on-surface-variant">Sistem mengevaluasi aturan secara berurutan dari kiri ke kanan. Aturan dengan prioritas lebih tinggi menimpa formula di bawahnya.</p>
+                        <h2 class="font-headline text-headline-md text-on-surface">Cara Penetapan Harga</h2>
+                        <p class="font-label text-label-sm text-on-surface-variant">Harga tier dipakai untuk akun pengguna. Partner memiliki harga khusus; jika harga khusus tidak ada, fallback menghitung HPP ditambah biaya admin.</p>
                     </div>
                 </div>
-                <span class="px-gutter-sm py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm font-semibold">Strict Non-Ambiguity</span>
+                <span class="px-gutter-sm py-1 rounded-full bg-surface-container text-on-surface-variant font-label text-label-sm">Ringkasan perilaku pricing</span>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-md">
                 <div class="rounded-lg border border-primary/40 bg-surface p-gutter-lg flex flex-col gap-gutter-xs">
-                    <span class="font-mono text-mono-sm font-bold text-primary">PRIORITAS #1 (TERTINGGI)</span>
-                    <h3 class="font-headline text-label-lg text-on-surface">Client-Specific Override</h3>
-                    <p class="font-body text-label-sm text-on-surface-variant">Harga khusus per Partner B2B / H2H (`partner_product_prices`). Menimpa tier, kategori, dan default.</p>
+                    <span class="font-mono text-mono-sm font-bold text-primary">PARTNER</span>
+                    <h3 class="font-headline text-label-lg text-on-surface">Harga khusus partner</h3>
+                    <p class="font-body text-label-sm text-on-surface-variant">Partner memakai harga aktif pada `partner_product_prices`; jika tidak tersedia, gunakan HPP ditambah biaya admin.</p>
                 </div>
                 <div class="rounded-lg border border-outline-variant bg-surface p-gutter-lg flex flex-col gap-gutter-xs">
-                    <span class="font-mono text-mono-sm font-bold text-secondary">PRIORITAS #2</span>
-                    <h3 class="font-headline text-label-lg text-on-surface">Client Tier Grouping</h3>
-                    <p class="font-body text-label-sm text-on-surface-variant">Harga jual berdasarkan level akun (`product_tier_prices`: Reguler, Agen, Reseller, VIP).</p>
+                    <span class="font-mono text-mono-sm font-bold text-secondary">PENGGUNA</span>
+                    <h3 class="font-headline text-label-lg text-on-surface">Harga berdasarkan tier</h3>
+                    <p class="font-body text-label-sm text-on-surface-variant">Harga tier tersimpan di `product_tier_prices`. Jika belum diatur, gunakan HPP ditambah biaya admin.</p>
                 </div>
                 <div class="rounded-lg border border-outline-variant bg-surface p-gutter-lg flex flex-col gap-gutter-xs">
-                    <span class="font-mono text-mono-sm font-bold text-on-surface-variant">PRIORITAS #3</span>
-                    <h3 class="font-headline text-label-lg text-on-surface">Kategori Produk</h3>
-                    <p class="font-body text-label-sm text-on-surface-variant">Penyesuaian massal per kategori (Pulsa, Paket Data, PLN, E-Wallet) via Bulk Pricing.</p>
+                    <span class="font-mono text-mono-sm font-bold text-on-surface-variant">PENYESUAIAN</span>
+                    <h3 class="font-headline text-label-lg text-on-surface">Harga massal</h3>
+                    <p class="font-body text-label-sm text-on-surface-variant">Admin dapat menaikkan atau menurunkan harga tier berdasarkan kategori atau supplier.</p>
                 </div>
                 <div class="rounded-lg border border-outline-variant bg-surface p-gutter-lg flex flex-col gap-gutter-xs">
-                    <span class="font-mono text-mono-sm font-bold text-on-surface-variant">PRIORITAS #4 (FALLBACK)</span>
-                    <h3 class="font-headline text-label-lg text-on-surface">Default Platform Global</h3>
-                    <p class="font-body text-label-sm text-on-surface-variant">Fallback standar: HPP Supplier (`base_price_cents`) + Biaya Admin (`admin_fee_cents`).</p>
+                    <span class="font-mono text-mono-sm font-bold text-on-surface-variant">FALLBACK</span>
+                    <h3 class="font-headline text-label-lg text-on-surface">HPP + biaya admin</h3>
+                    <p class="font-body text-label-sm text-on-surface-variant">Harga dasar saat harga khusus atau harga tier belum tersedia.</p>
                 </div>
             </div>
         </section>
@@ -207,20 +207,22 @@
                         <x-admin.v2.select id="rules-bulk-prov" name="provider_id" label="Supplier (Opsional)" placeholder="Semua Supplier" value="" :options="$providerOptions" :searchable="false" />
                     </div>
                     <div class="grid grid-cols-2 gap-gutter-md">
-                        <div>
-                            <label class="block font-label text-label-sm text-on-surface-variant mb-1">Arah *</label>
-                            <select name="direction" required class="w-full min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface">
-                                <option value="increase">Naikkan (+)</option>
-                                <option value="decrease">Turunkan (-)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-label text-label-sm text-on-surface-variant mb-1">Tipe *</label>
-                            <select name="adjustment_type" required class="w-full min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface">
-                                <option value="fixed">Nominal Tetap (Rp)</option>
-                                <option value="percentage">Persentase (%)</option>
-                            </select>
-                        </div>
+                        <x-admin.v2.select
+                            id="rules-bulk-direction"
+                            name="direction"
+                            label="Arah *"
+                            value="increase"
+                            :includeBlank="false"
+                            :searchable="false"
+                            :options="[['value' => 'increase', 'label' => 'Naikkan (+)'], ['value' => 'decrease', 'label' => 'Turunkan (-)']]" />
+                        <x-admin.v2.select
+                            id="rules-bulk-adjustment-type"
+                            name="adjustment_type"
+                            label="Tipe *"
+                            value="fixed"
+                            :includeBlank="false"
+                            :searchable="false"
+                            :options="[['value' => 'fixed', 'label' => 'Nominal Tetap (Rp)'], ['value' => 'percentage', 'label' => 'Persentase (%)']]" />
                     </div>
                     <div>
                         <label class="block font-label text-label-sm text-on-surface-variant mb-1">Nilai *</label>

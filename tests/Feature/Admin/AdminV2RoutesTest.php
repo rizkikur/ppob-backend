@@ -37,6 +37,7 @@ class AdminV2RoutesTest extends TestCase
             'config' => ['api_url' => MLinkGatewayDriver::DEV_ENDPOINT],
         ]);
         Http::fake([MLinkGatewayDriver::DEV_ENDPOINT => Http::failedConnection()]);
+        MLinkGatewayDriver::enableSimulation(false);
         $this->actingAs($this->createSuperAdmin(), 'admin')->withSession(['admin_2fa_verified' => true]);
 
         foreach (['admin.providers', 'admin.v2.providers'] as $prefix) {
@@ -76,6 +77,7 @@ class AdminV2RoutesTest extends TestCase
             ->push(['body' => ['rc' => '000', 'status' => 'SUCCESS', 'data' => ['product' => []]]])
             ->push(['body' => ['rc' => '000', 'status' => 'SUCCESS', 'data' => ['product' => []]]])
             ->push(['body' => ['rc' => '009', 'status' => 'FAILED', 'message' => 'Gateway detail']]);
+        MLinkGatewayDriver::enableSimulation(false);
         $this->actingAs($this->createSuperAdmin(), 'admin')->withSession(['admin_2fa_verified' => true]);
 
         $this->getJson(route('admin.v2.providers.products.preview', $provider))
@@ -385,6 +387,27 @@ class AdminV2RoutesTest extends TestCase
         }
     }
 
+    public function test_profile_form_updates_and_displays_validation_errors_in_v2(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $this->actingAs($admin, 'admin')->withSession(['admin_2fa_verified' => true]);
+        $profile = route('admin.v2.profile');
+        $update = route('admin.v2.profile.update');
+
+        $this->get($profile)->assertOk()->assertSee('action="'.$update.'"', false);
+        $invalid = $this->from($profile)->put($update, ['name' => '', 'email' => 'invalid'])
+            ->assertRedirect($profile)->assertSessionHasErrors(['name' => 'Nama wajib diisi.', 'email']);
+
+        $sessionCookie = config('session.cookie');
+        $response = $this->withUnencryptedCookie($sessionCookie, $invalid->getCookie($sessionCookie, false)->getValue())
+            ->get($profile)->assertOk();
+        $this->assertTrue(str_contains((string) $response->getContent(), 'id="profile-name-error"'), 'The V2 profile renders its name validation error.');
+
+        $this->put($update, ['name' => 'Nama profil V2', 'email' => $admin->email])
+            ->assertRedirect($profile)->assertSessionHas('success');
+        $this->assertDatabaseHas('admins', ['id' => $admin->id, 'name' => 'Nama profil V2']);
+    }
+
     public function test_v2_transaction_list_and_detail_render_with_v2_back_link(): void
     {
         $admin = $this->createSuperAdmin();
@@ -431,7 +454,10 @@ class AdminV2RoutesTest extends TestCase
             'sell_price_cents' => Money::fromRupiah(101000),
             'status' => Transaction::STATUS_SUCCESS,
             'idempotency_key' => 'idem-v2-test-8841',
-            'provider_response' => ['sn' => 'SN9948102A'],
+            'provider_response' => [
+                'sn' => 'SN9948102A',
+                'api_key' => 'private-v2-provider-key',
+            ],
         ]);
 
         $this->actingAs($admin, 'admin')
@@ -448,10 +474,52 @@ class AdminV2RoutesTest extends TestCase
             ->assertOk()
             ->assertSee('Informasi Transaksi & Pelanggan', false)
             ->assertSee('Log Integrasi & Debug', false)
+            ->assertSee('FB-8841')
+            ->assertSee('Budi Santoso')
+            ->assertSee('081234567890')
+            ->assertSee('GoPay 100rb')
+            ->assertSee('GP100')
+            ->assertSee('Digiflazz')
+            ->assertSee('Rp 101.000')
+            ->assertSee('Rp 99.650')
+            ->assertSee('Rp 1.350')
+            ->assertSee('SN9948102A')
+            ->assertDontSee('private-v2-provider-key')
             ->assertSee('Tindakan Admin')
             ->assertSee(route('admin.v2.transactions.index'), false)
             ->assertSee(route('admin.v2.transactions.requery', $trx), false)
             ->assertSee(route('admin.v2.transactions.override', $trx), false);
+
+        for ($i = 1; $i <= 25; $i++) {
+            $newer = $trx->replicate(['reference_no', 'idempotency_key']);
+            $newer->forceFill([
+                'reference_no' => 'FB-NEW-'.$i,
+                'idempotency_key' => 'idem-v2-new-'.$i,
+                'created_at' => $trx->created_at->copy()->addSeconds($i),
+            ])->save();
+        }
+
+        $filters = ['sku_code' => 'GP100', 'status' => Transaction::STATUS_SUCCESS, 'page' => 2];
+        $detailUrl = route('admin.v2.transactions.show', ['transaction' => $trx, 'list' => $filters]);
+        $listUrl = route('admin.v2.transactions.index', $filters);
+        $this->get($listUrl, ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertSee('href="'.e($detailUrl).'"', false)
+            ->assertDontSee(route('admin.v2.transactions.show', $newer), false);
+        $this->get($detailUrl)->assertOk()->assertSee('href="'.e($listUrl).'"', false);
+        $this->get(route('admin.v2.transactions.show', ['transaction' => $trx, 'list' => ['page' => 0]]))
+            ->assertOk()->assertSee('href="'.route('admin.v2.transactions.index').'"', false);
+
+        $pollHeaders = ['X-Requested-With' => 'XMLHttpRequest', 'X-Transactions-Poll' => '1'];
+        foreach ([['tx_id' => $trx->id], ['tx_id' => 'FB-8841']] as $filter) {
+            $this->get(route('admin.v2.transactions.index', $filter), $pollHeaders)
+                ->assertOk()->assertSee('FB-8841')->assertDontSee('FB-NEW-1')->assertDontSee('admin-v2-nav');
+        }
+        $this->get(route('admin.v2.transactions.index', ['customer_number' => '081234567890']), $pollHeaders)
+            ->assertOk()->assertSee('FB-NEW-25');
+        foreach ([['tx_id' => 'FB-884'], ['customer_number' => '08123456789']] as $filter) {
+            $this->get(route('admin.v2.transactions.index', $filter), $pollHeaders)
+                ->assertOk()->assertSee('Tidak ada transaksi yang cocok');
+        }
 
         $this->actingAs($admin, 'admin')
             ->withSession(['admin_2fa_verified' => true])
@@ -498,6 +566,14 @@ class AdminV2RoutesTest extends TestCase
             'idempotency_key' => 'idem-topup-v2-001',
             'status' => TopupRequest::STATUS_PENDING,
         ]);
+        $failedTopup = TopupRequest::create([
+            'user_id' => $user->id,
+            'amount_cents' => Money::fromRupiah(75000),
+            'method' => 'manual_transfer',
+            'gateway_ref' => 'TOPUP-V2-FAILED',
+            'idempotency_key' => 'idem-topup-v2-failed',
+            'status' => TopupRequest::STATUS_FAILED,
+        ]);
         $wallet = Wallet::create([
             'user_id' => $user->id,
             'balance_cents' => 15000000,
@@ -523,8 +599,23 @@ class AdminV2RoutesTest extends TestCase
             ->withSession(['admin_2fa_verified' => true])
             ->get(route('admin.v2.finance.topups.index'))
             ->assertOk()
+            ->assertSee('Gagal')
             ->assertSee('TOPUP-V2-001')
             ->assertSee(route('admin.v2.finance.topups.show', $topup), false);
+
+        $this->actingAs($admin, 'admin')
+            ->withSession(['admin_2fa_verified' => true])
+            ->get(route('admin.v2.finance.topups.index', ['status' => '']))
+            ->assertOk()
+            ->assertSee('TOPUP-V2-001')
+            ->assertSee('TOPUP-V2-FAILED');
+
+        $this->actingAs($admin, 'admin')
+            ->withSession(['admin_2fa_verified' => true])
+            ->get(route('admin.v2.finance.topups.index', ['status' => TopupRequest::STATUS_FAILED]))
+            ->assertOk()
+            ->assertSee('TOPUP-V2-FAILED')
+            ->assertDontSee('TOPUP-V2-001');
 
         $this->actingAs($admin, 'admin')
             ->withSession(['admin_2fa_verified' => true])
@@ -537,7 +628,7 @@ class AdminV2RoutesTest extends TestCase
             ->withSession(['admin_2fa_verified' => true])
             ->get(route('admin.v2.finance.ledger.index'))
             ->assertOk()
-            ->assertSee('Total Kredit (Top Up &amp; Refund)', false)
+            ->assertSee('Total Mutasi Kredit', false)
             ->assertSee('Total Saldo Mengendap (Float)', false)
             ->assertSee('Topup V2 Test');
 
@@ -559,6 +650,11 @@ class AdminV2RoutesTest extends TestCase
             ->get(route('admin.v2.finance.reconciliation.index'))
             ->assertOk()
             ->assertSee('Transaksi Fill Bill');
+
+        $this->actingAs($admin, 'admin')
+            ->withSession(['admin_2fa_verified' => true])
+            ->get(route('admin.v2.finance.topups.index', ['start_date' => 'bukan-tanggal']))
+            ->assertSessionHasErrors('start_date');
 
         $this->actingAs($admin, 'admin')
             ->withSession(['admin_2fa_verified' => true])
@@ -626,13 +722,23 @@ class AdminV2RoutesTest extends TestCase
             ->withSession(['admin_2fa_verified' => true])
             ->get(route('admin.v2.products.rules.index'))
             ->assertOk()
-            ->assertSee('Hierarki Urutan Resolusi Rule Engine');
+            ->assertSee('Cara Penetapan Harga')
+            ->assertDontSee('Strict Non-Ambiguity');
 
         $this->actingAs($admin, 'admin')
             ->withSession(['admin_2fa_verified' => true])
             ->get(route('admin.v2.products.history.index'))
             ->assertOk()
             ->assertSee('Update Matriks Tier')
-            ->assertSee('TSEL50-V2');
+            ->assertSee('TSEL50-V2')
+            ->assertSee('Dari tanggal')
+            ->assertSee('Sampai tanggal');
+
+        $this->get(route('admin.v2.products.history.index', ['start_date' => now()->addDay()->toDateString()]))
+            ->assertOk()
+            ->assertDontSee('TSEL50-V2');
+
+        $this->get(route('admin.v2.products.history.index', ['end_date' => 'bukan-tanggal']))
+            ->assertSessionHasErrors('end_date');
     }
 }

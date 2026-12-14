@@ -84,13 +84,13 @@
     </div>
 
     {{-- Filter Bar --}}
-    <div class="bg-slate-900/60 backdrop-blur-md rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-xl">
-        <form x-ref="filterForm" method="GET" action="{{ route('admin.users.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+    <div class="relative z-20 bg-slate-900/60 backdrop-blur-md rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-xl">
+        <form x-ref="filterForm" method="GET" action="{{ route('admin.users.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end">
             {{-- Search Input --}}
-            <div class="lg:col-span-2">
-                <label for="search" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Pencarian</label>
+            <div class="lg:col-span-2 flex flex-col gap-gutter-xs">
+                <label for="search" class="font-label text-label-sm text-on-surface-variant">Pencarian</label>
                 <div class="relative">
-                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-on-surface-variant">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </span>
                     <input type="text"
@@ -98,48 +98,43 @@
                            name="search"
                            value="{{ request('search', $filters['search'] ?? '') }}"
                            placeholder="Cari nama, no handphone, email..."
-                           class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
+                           class="w-full min-h-10 bg-surface border border-outline rounded-xl pl-9 pr-3.5 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-colors">
                 </div>
             </div>
 
             {{-- Tier Filter --}}
-            <div>
-                <label for="user_tier_id" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Tier Level</label>
-                <select id="user_tier_id"
-                        name="user_tier_id"
-                        class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
-                    <option value="">Semua Tier</option>
-                    @foreach($tiers as $tier)
-                        @if($tier->name !== 'partner')
-                            <option value="{{ $tier->id }}" @selected((string)request('user_tier_id', $filters['user_tier_id'] ?? '') === (string)$tier->id)>
-                                {{ $tier->label }}
-                            </option>
-                        @endif
-                    @endforeach
-                </select>
+            <div class="min-w-0">
+                <x-admin.v2.select
+                    id="user_tier_id"
+                    name="user_tier_id"
+                    label="Tier Level"
+                    placeholder="Semua Tier"
+                    :value="(string) request('user_tier_id', $filters['user_tier_id'] ?? '')"
+                    :searchable="false"
+                    :options="$tiers->filter(fn ($t) => $t->name !== 'partner')->map(fn ($t) => ['value' => (string) $t->id, 'label' => $t->label])->values()->all()" />
             </div>
 
             {{-- KYC Status --}}
-            <div>
-                <label for="is_verified" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Status KYC</label>
-                <select id="is_verified"
-                        name="is_verified"
-                        class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
-                    <option value="">Semua Status KYC</option>
-                    <option value="1" @selected(request('is_verified') === '1')>Terverifikasi</option>
-                    <option value="0" @selected(request('is_verified') === '0')>Belum Verifikasi</option>
-                </select>
+            <div class="min-w-0">
+                <x-admin.v2.select
+                    id="is_verified"
+                    name="is_verified"
+                    label="Status KYC"
+                    placeholder="Semua Status KYC"
+                    :value="(string) request('is_verified', '')"
+                    :searchable="false"
+                    :options="[['value' => '1', 'label' => 'Terverifikasi'], ['value' => '0', 'label' => 'Belum Verifikasi']]" />
             </div>
 
             {{-- Submit & Reset --}}
-            <div class="flex items-end gap-2">
+            <div class="flex items-center gap-2">
                 <button type="submit"
-                        class="w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-indigo-600/30 transition-all">
+                        class="flex-1 min-h-10 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl shadow-sm shadow-indigo-600/25 transition-colors inline-flex items-center justify-center">
                     Terapkan
                 </button>
                 @if(request()->hasAny(['search', 'user_tier_id', 'is_active', 'is_verified']))
                     <a href="{{ route('admin.users.index') }}"
-                       class="px-3 py-2 text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition-all"
+                       class="min-h-10 px-3.5 py-2 text-sm font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition-colors inline-flex items-center justify-center"
                        title="Reset Filter">
                         Reset
                     </a>

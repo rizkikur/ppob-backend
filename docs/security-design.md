@@ -263,6 +263,7 @@ Jangan buat string error baru di luar daftar ini tanpa memperbarui dokumen ini t
 | `INQUIRY_EXPIRED`                 | 422         | Hasil inquiry sudah kedaluwarsa                         |
 | `INQUIRY_AMOUNT_MISMATCH`         | 422         | Amount tidak cocok dengan hasil inquiry                 |
 | `PROVIDER_UNAVAILABLE`            | 503         | Provider PPOB sedang tidak tersedia                     |
+| `API_MAINTENANCE`                 | 503         | Cakupan API sedang dimatikan melalui kontrol operasional|
 | `PROVIDER_ERROR`                  | 502         | Provider PPOB mengembalikan error                       |
 | `TRANSACTION_NOT_FOUND`           | 404         | Transaksi tidak ditemukan                               |
 | `WEBHOOK_SIGNATURE_INVALID`       | 401         | Signature webhook tidak valid                           |

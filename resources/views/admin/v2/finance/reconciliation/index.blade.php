@@ -69,28 +69,24 @@
             </div>
 
             <form x-ref="filterForm" method="GET" action="{{ route('admin.v2.finance.reconciliation.index') }}" class="mt-gutter-lg grid grid-cols-1 items-end gap-gutter-md sm:grid-cols-2 xl:grid-cols-5">
-                <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
-                    Supplier
-                    <select name="provider_id" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-md text-on-surface">
-                        <option value="">Semua supplier</option>
-                        @foreach($providers as $provider)
-                            <option value="{{ $provider->id }}" @selected(($filters['provider_id'] ?? '') == $provider->id)>{{ $provider->name }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
-                    Tanggal laporan
-                    <input type="date" name="report_date" value="{{ $reportDate }}" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-md text-on-surface">
-                </label>
-                <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">
-                    Status tindak lanjut
-                    <select name="resolution" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-md text-on-surface">
-                        <option value="">Semua status</option>
-                        @foreach($resolutionLabels as $value => $label)
-                            <option value="{{ $value }}" @selected(($filters['resolution'] ?? '') === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </label>
+                <x-admin.v2.select
+                    name="provider_id"
+                    label="Supplier"
+                    placeholder="Semua supplier"
+                    :value="(string) ($filters['provider_id'] ?? '')"
+                    :options="$providers->map(fn ($p) => ['value' => (string) $p->id, 'label' => $p->name])->values()->all()" />
+                <x-admin.v2.date
+                    name="report_date"
+                    label="Tanggal laporan"
+                    placeholder="Pilih tanggal laporan"
+                    :value="(string) $reportDate" />
+                <x-admin.v2.select
+                    name="resolution"
+                    label="Status tindak lanjut"
+                    placeholder="Semua status"
+                    :value="(string) ($filters['resolution'] ?? '')"
+                    :options="collect($resolutionLabels)->map(fn ($label, $value) => ['value' => (string) $value, 'label' => (string) $label])->values()->all()"
+                    :searchable="false" />
                 <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant xl:col-span-2">
                     Cari referensi / supplier
                     <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Referensi transaksi, supplier..." class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-md text-on-surface placeholder:text-on-surface-variant">

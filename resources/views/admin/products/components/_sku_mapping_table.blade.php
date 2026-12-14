@@ -55,16 +55,13 @@
                     <template x-for="(route, idx) in routes" :key="idx">
                         <tr class="hover:bg-slate-700/30">
                             {{-- Provider Select --}}
-                            <td class="py-2.5 px-3">
-                                <select :name="'routes[' + idx + '][provider_id]'"
-                                        x-model="route.provider_id"
-                                        required
-                                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                                    <option value="">-- Pilih Provider --</option>
-                                    @foreach($providers as $p)
-                                        <option value="{{ $p->id }}">{{ $p->name }} ({{ $p->code }})</option>
-                                    @endforeach
-                                </select>
+                            <td class="py-2.5 px-3 min-w-52">
+                                <x-admin.v2.select
+                                    size="sm"
+                                    dynamicName="'routes[' + idx + '][provider_id]'"
+                                    x-model="route.provider_id"
+                                    placeholder="-- Pilih Provider --"
+                                    :options="$providers->map(fn ($p) => ['value' => (string) $p->id, 'label' => $p->name.' ('.$p->code.')'])->values()->all()" />
                             </td>
 
                             {{-- Supplier SKU Input --}}

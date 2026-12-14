@@ -2,6 +2,35 @@
 
 Seluruh catatan pembaruan, perbaikan keamanan, dan evolusi arsitektur pada platform FillBill PPOB:
 
+## Kontrol Ketersediaan API (2026-12-14)
+
+- Super Admin dapat mematikan API aplikasi secara global, kelompok endpoint aplikasi, API Partner/kelompok endpoint Partner, dan webhook masuk secara terpisah melalui menu V2 Kontrol API.
+- Middleware menolak request baru dengan HTTP 503 `API_MAINTENANCE`; transaksi yang sudah diterima, queue/worker, dan callback yang tidak dimatikan tetap berjalan. Perubahan langsung memperbarui cache, memerlukan password admin, dan masuk audit log.
+- Migrasi `2026_12_14_140437_create_api_availability_controls_table` menyimpan kontrol yang diubah; kontrol yang belum tersimpan dianggap aktif.
+
+## CRUD Rekening Tujuan Top-Up (2026-12-14)
+
+- Finance V2 menampilkan daftar rekening tujuan dan menyediakan tambah, ubah, hapus, serta aktivasi rekening.
+- Satu rekening aktif digunakan untuk instruksi top-up manual yang baru dibuat. Rekening aktif yang dihapus digantikan rekening tersimpan berikutnya, dan rekening aktif terakhir tidak bisa dihapus; snapshot tiket lama tidak berubah.
+- Setiap perubahan memerlukan konfirmasi password admin, permission `manage-topup-destination`, dan dicatat ke audit log. Migrasi `2026_12_14_114338_add_is_active_to_manual_topup_destinations_table` menambah status aktif dan mempertahankan satu rekening lama sebagai aktif.
+
+## Allowlist Katalog Produk Partner (2026-12-14)
+
+- Partner baru dan lama memakai `product_catalog_mode=all` secara default, sehingga seluruh produk aktif tetap tersedia.
+- Admin dapat mengubah mode ke `selected` dan mengelola SKU yang diizinkan melalui detail Partner V2. Produk aktif yang tidak ada di allowlist tidak tampil di `GET /partner/products` dan transaksi langsung untuk SKU tersebut ditolak sebagai `PRODUCT_NOT_FOUND`.
+- Akses per SKU disimpan di `partner_product_accesses` dan perubahan mode/allowlist dicatat pada audit log admin. Harga khusus dan routing supplier per kategori tetap terpisah dari izin katalog.
+
+## Keputusan Finance V2 (2026-12-11)
+
+- Penyesuaian saldo manual diproses langsung oleh satu admin setelah konfirmasi password. Untuk operasional saat ini tidak ada tahap approval checker/admin kedua; alasan dan audit tetap dicatat. Kebijakan ini khusus penyesuaian saldo dan tidak mengubah approval top-up manual.
+
+## Top-up manual dan zona waktu
+
+- API top-up mengirim timestamp UTC dan status batas transfer berdasarkan jam Laravel. Batas transfer dihitung 24 jam sejak pembuatan, dengan batas akhir eksklusif.
+- Admin Finance V1/V2 dapat menyetujui tiket lewat batas jika mutasi menunjukkan dana masuk sejak tiket dibuat dan sebelum batas. Untuk tiket dengan tenggat, Finance mengisi waktu mutasi dalam WIB dan referensi unik dari bank setelah mencocokkan rekening tujuan dan nominal. `bank_received_at` merekam waktu dana masuk, sementara `confirmed_at` merekam waktu approval. Referensi mutasi hanya dapat dikaitkan ke satu tiket. Tiket historis pending tanpa `expires_at` tetap mendukung proses sebelumnya.
+- Dana yang tiba tepat pada batas atau sesudahnya tercatat di antrean top-up Finance untuk rekonsiliasi. Laravel menyimpan waktu, referensi, nominal, dan audit verifikasi tanpa kredit saldo. Finance menindaklanjuti melalui prosedur rekonsiliasi atau pengembalian dana. Bukti transfer menjadi lampiran penelusuran, sementara dana dikonfirmasi dari mutasi rekening bank.
+- Filter dan ringkasan tanggal top-up Finance menggunakan `Asia/Jakarta`. Batas awal hari dan awal hari berikutnya dikonversi menjadi zona penyimpanan yang dipakai Laravel. Migrasi `2026_12_10_000002_add_bank_verification_to_topup_requests_table` menambah waktu dan referensi mutasi. Penyimpanan timestamp mengikuti konfigurasi yang sudah berlaku hingga audit data historis selesai.
+
 ---
 
 ## [Unreleased / Versi Terkini] - 2026-12-09

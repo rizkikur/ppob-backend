@@ -25,7 +25,14 @@
                 <tbody class="divide-y divide-outline-variant">
                     <template x-for="(supplierRoute, index) in routes" :key="index">
                         <tr>
-                            <td class="py-2 pr-3"><select :name="`routes[${index}][provider_id]`" x-model="supplierRoute.provider_id" required class="min-h-9 w-full rounded-md border border-outline bg-surface px-2 text-label-sm text-on-surface"><option value="">Pilih supplier</option>@foreach($providers as $provider)<option value="{{ $provider->id }}">{{ $provider->name }} ({{ $provider->code }})</option>@endforeach</select></td>
+                            <td class="py-2 pr-3 min-w-52">
+                                <x-admin.v2.select
+                                    size="sm"
+                                    dynamicName="`routes[${index}][provider_id]`"
+                                    x-model="supplierRoute.provider_id"
+                                    placeholder="Pilih supplier"
+                                    :options="$providers->map(fn ($p) => ['value' => (string) $p->id, 'label' => $p->name.' ('.$p->code.')'])->values()->all()" />
+                            </td>
                             <td class="py-2 pr-3"><input :name="`routes[${index}][supplier_sku]`" x-model="supplierRoute.supplier_sku" maxlength="50" class="min-h-9 w-full rounded-md border border-outline bg-surface px-2 font-mono text-label-sm text-on-surface"></td>
                             <td class="py-2 pr-3"><input type="number" min="0" step="0.01" :name="`routes[${index}][cost_rupiah]`" x-model="supplierRoute.cost_rupiah" class="min-h-9 w-32 rounded-md border border-outline bg-surface px-2 font-mono text-label-sm text-on-surface"></td>
                             <td class="py-2 pr-3"><input type="number" min="1" max="10" :name="`routes[${index}][priority]`" x-model="supplierRoute.priority" required class="min-h-9 w-20 rounded-md border border-outline bg-surface px-2 font-mono text-label-sm text-on-surface"></td>

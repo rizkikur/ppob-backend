@@ -104,16 +104,14 @@ class RealtimeStreamTest extends TestCase
 
     public function test_transactions_stream_requires_authentication(): void
     {
-        $response = $this->get(route('admin.transactions.stream'));
-        $response->assertRedirect(route('admin.login'));
+        $this->get(route('admin.transactions.stream'))->assertRedirect(route('admin.login'));
     }
 
     public function test_transactions_stream_returns_sse_headers_and_connected_event(): void
     {
         $response = $this->actingAs($this->admin, 'admin')
             ->get(route('admin.transactions.stream', ['duration' => 1, 'status' => 'pending']));
-
-        $response->assertStatus(200);
+        $response->assertOk();
         $this->assertStringContainsString('text/event-stream', $response->headers->get('Content-Type'));
 
         $content = $response->streamedContent();

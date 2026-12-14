@@ -10,6 +10,7 @@ use App\Domain\Transaction\Http\Requests\CreateTransactionRequest;
 use App\Domain\Transaction\Http\Resources\TransactionResource;
 use App\Domain\Transaction\Models\Transaction;
 use App\Domain\Transaction\Services\TransactionService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -19,13 +20,30 @@ class TransactionController extends ApiController
 
     public function index(Request $request): JsonResponse
     {
+        $afterId = $request->integer('after_id');
+        $perPage = max(1, min(50, $request->integer('per_page', 15)));
+        $updatedSince = null;
+        $syncCursor = now()->subSeconds(2)->startOfSecond();
+
+        if ($rawUpdatedSince = $request->input('updated_since')) {
+            try {
+                $updatedSince = Carbon::parse((string) $rawUpdatedSince)->setTimezone(config('app.timezone'));
+            } catch (\Throwable) {
+                $updatedSince = null;
+            }
+        }
+
         $paginator = Transaction::with(['product.provider', 'product.category'])
             ->where('user_id', $request->user()->id)
             ->when($request->input('status'), fn ($q, $s) => $q->where('status', $s))
-            ->orderByDesc('created_at')
-            ->paginate(15);
+            ->when($afterId > 0, fn ($q) => $q->where('id', '>', $afterId))
+            ->when($updatedSince !== null, fn ($q) => $q->where('updated_at', '>=', $updatedSince))
+            ->orderByDesc('id')
+            ->paginate($perPage);
 
-        return $this->paginated($paginator, fn ($t) => new TransactionResource($t));
+        return $this->paginated($paginator, fn ($t) => new TransactionResource($t), [
+            'sync_cursor' => $syncCursor->toISOString(),
+        ]);
     }
 
     public function store(CreateTransactionRequest $request): JsonResponse

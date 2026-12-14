@@ -17,6 +17,7 @@ class MutationResource extends JsonResource
             'amount' => $this->amount_cents?->toCents(),
             'amount_display' => $this->amount_cents?->format(),
             'balance_after' => $this->balance_after_cents?->toCents(),
+            'balance_after_display' => $this->balance_after_cents?->format(),
             'reference_type' => $this->reference_type,
             'reference_id' => $this->reference_id,
             'note' => $this->note,

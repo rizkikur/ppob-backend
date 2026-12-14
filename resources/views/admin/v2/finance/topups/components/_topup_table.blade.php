@@ -15,7 +15,7 @@
             <tbody class="divide-y divide-outline-variant">
                 @forelse($topups as $topup)
                     @php
-                        $badgeClass = match($topup->status) {
+                        $badgeClass = match($topup->displayStatus(now())) {
                             'paid' => 'bg-success-container text-on-success-container',
                             'pending' => 'bg-accent-container text-on-accent-container',
                             default => 'bg-error-container text-on-error-container',
@@ -36,13 +36,25 @@
                         <td class="px-gutter-lg py-gutter-md font-label text-label-md text-on-surface-variant uppercase">
                             {{ $topup->isManualTransfer() ? 'Transfer Manual' : ($topup->payment_gateway ?: 'Gateway') }}
                         </td>
-                        <td class="px-gutter-lg py-gutter-md text-right font-mono text-mono-md text-on-surface tabular-nums">
-                            {{ $amountFormatted }}
+                        <td class="px-gutter-lg py-gutter-md text-right tabular-nums">
+                            @if($topup->isManualTransfer() && $topup->unique_code !== null)
+                                <div class="font-mono text-mono-md font-semibold text-primary">{{ \App\Domain\Shared\ValueObjects\Money::fromCents($topup->expectedTransferCents())->format() }}</div>
+                                <div class="font-label text-label-sm text-on-surface-variant">Pokok {{ $amountFormatted }} &middot; Kode {{ $topup->formattedUniqueCode() }}</div>
+                            @else
+                                <div class="font-mono text-mono-md text-on-surface">{{ $amountFormatted }}</div>
+                            @endif
                         </td>
                         <td class="px-gutter-lg py-gutter-md text-center">
-                            <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm uppercase {{ $badgeClass }}">
-                                {{ $topup->status }}
-                            </span>
+                            <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
+                                <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm uppercase {{ $badgeClass }}">
+                                    {{ $topup->requiresReconciliation() ? 'Dalam Rekonsiliasi' : $topup->displayStatus(now()) }}
+                                </span>
+                                @if($topup->hasProof())
+                                    <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">
+                                        Ada Bukti
+                                    </span>
+                                @endif
+                            </div>
                         </td>
                         <td class="px-gutter-xl py-gutter-md text-right">
                             <a href="{{ route('admin.v2.finance.topups.show', $topup) }}"

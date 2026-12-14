@@ -67,7 +67,7 @@
                         @endphp
                         <tr class="hover:bg-surface transition-colors duration-100">
                             <td class="px-gutter-lg py-gutter-md font-mono text-label-sm text-on-surface whitespace-nowrap">
-                                <a href="{{ route('admin.v2.transactions.show', $trx) }}" class="hover:text-primary hover:underline font-medium">
+                                <a href="{{ route('admin.v2.transactions.show', ['transaction' => $trx, 'list' => $listContext]) }}" class="hover:text-primary hover:underline font-medium">
                                     {{ $trx->reference_no ?? ('TRX-'.$trx->id) }}
                                 </a>
                             </td>
@@ -119,7 +119,7 @@
                                 </span>
                             </td>
                             <td class="px-gutter-lg py-gutter-md text-right whitespace-nowrap">
-                                <a href="{{ route('admin.v2.transactions.show', $trx) }}"
+                                <a href="{{ route('admin.v2.transactions.show', ['transaction' => $trx, 'list' => $listContext]) }}"
                                    class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-md border border-outline-variant bg-surface hover:bg-surface-container font-label text-label-sm text-on-surface transition-colors">
                                     Detail
                                 </a>

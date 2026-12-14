@@ -18,7 +18,9 @@ class PlnTokenInquiryTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+
     private Product $plnTokenProduct;
+
     private Provider $mlinkProvider;
 
     protected function setUp(): void
@@ -111,7 +113,7 @@ class PlnTokenInquiryTest extends TestCase
                 'success' => false,
             ]);
 
-        $this->assertStringContainsString('007', $response->json('message'));
+        $this->assertStringContainsString('Nomor tidak ditemukan', $response->json('message'));
     }
 
     public function test_inquiry_pln_token_fails_when_biller_connection_error(): void
@@ -128,6 +130,6 @@ class PlnTokenInquiryTest extends TestCase
                 'success' => false,
             ]);
 
-        $this->assertStringContainsString('006', $response->json('message'));
+        $this->assertStringContainsString('Gangguan Biller', $response->json('message'));
     }
 }

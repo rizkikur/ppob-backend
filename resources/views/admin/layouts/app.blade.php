@@ -8,6 +8,7 @@
 
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600,700" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -110,6 +111,12 @@
                         <span>Approval Top-Up</span>
                     </a>
 
+                    <a href="{{ route('admin.finance.topup-destination.edit') }}"
+                       class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium {{ request()->routeIs('admin.finance.topup-destination.*') ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
+                        <svg aria-hidden="true" class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9l9-5 9 5H3zm2 4v4m5-4v4m4-4v4m5-4v4M3 21h18"/></svg>
+                        <span>Rekening Tujuan Top-Up</span>
+                    </a>
+
                     {{-- Double-Entry Ledger --}}
                     <a href="{{ route('admin.finance.ledger.index') }}"
                        class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium {{ request()->routeIs('admin.finance.ledger*') || request()->routeIs('admin.finance.adjustments*') ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
@@ -200,7 +207,7 @@
             </header>
 
             {{-- Main Body --}}
-            <main id="admin-main-content" class="flex-1 p-4 sm:p-6 lg:p-8 transition-opacity duration-150">
+            <main id="admin-main-content" class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 transition-opacity duration-150">
                 {{-- Global Floating Corner Toast Notifications (Auto-dismiss in 3.5s) --}}
                 <div class="fixed top-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-[calc(100%-2.5rem)] sm:w-full pointer-events-none">
                     @if (session('success'))
@@ -266,6 +273,8 @@
             let hoverTimeout = null;
             let progressTimer = null;
             let activePrefetchController = null;
+            let activePrefetchUrl = null;
+            let activePrefetchPromise = null;
             let activeNavController = null;
 
             function startProgress() {
@@ -312,34 +321,47 @@
                 }
             }
 
-            async function prefetch(url) {
+            async function prefetch(rawUrl) {
+                const url = new URL(rawUrl, window.location.origin).href;
                 if (prefetchCache.has(url)) {
                     const item = prefetchCache.get(url);
-                    if (Date.now() - item.time < 30000) return;
+                    if (Date.now() - item.time < 30000) return item.html;
+                }
+                if (activePrefetchUrl === url && activePrefetchPromise) {
+                    return activePrefetchPromise;
                 }
                 if (activePrefetchController) {
                     activePrefetchController.abort();
                 }
-                activePrefetchController = new AbortController();
-                try {
-                    const res = await fetch(url, {
-                        headers: { 'X-Seamless-Prefetch': '1', 'Accept': 'text/html' },
-                        signal: activePrefetchController.signal
-                    });
-                    if (res.ok) {
-                        const html = await res.text();
-                        prefetchCache.set(url, { html, time: Date.now() });
+                const controller = new AbortController();
+                activePrefetchController = controller;
+                activePrefetchUrl = url;
+                activePrefetchPromise = (async () => {
+                    try {
+                        const res = await fetch(url, {
+                            headers: { 'X-Seamless-Prefetch': '1', 'Accept': 'text/html' },
+                            signal: controller.signal
+                        });
+                        if (res.ok && !res.redirected) {
+                            const html = await res.text();
+                            prefetchCache.set(url, { html, time: Date.now() });
+                            return html;
+                        }
+                    } catch (e) {}
+                    return null;
+                })().finally(() => {
+                    if (activePrefetchController === controller) {
+                        activePrefetchController = null;
+                        activePrefetchUrl = null;
+                        activePrefetchPromise = null;
                     }
-                } catch (e) {}
+                });
+                return activePrefetchPromise;
             }
 
             async function navigateTo(targetUrl, updateHistory = true) {
                 const url = new URL(targetUrl, window.location.origin).href;
 
-                if (activePrefetchController) {
-                    activePrefetchController.abort();
-                    activePrefetchController = null;
-                }
                 if (activeNavController) {
                     activeNavController.abort();
                 }
@@ -355,6 +377,15 @@
                     if (Date.now() - cached.time < 30000) {
                         html = cached.html;
                     }
+                }
+
+                if (!html && activePrefetchUrl === url && activePrefetchPromise) {
+                    html = await activePrefetchPromise;
+                } else if (activePrefetchController && activePrefetchUrl !== url) {
+                    activePrefetchController.abort();
+                    activePrefetchController = null;
+                    activePrefetchUrl = null;
+                    activePrefetchPromise = null;
                 }
 
                 if (!html) {
@@ -519,5 +550,92 @@
             window.Seamless = { navigateTo, prefetch };
         })();
     </script>
+
+    {{-- Global Alpine Confirmation Modal (replaces native window.confirm) --}}
+    <div x-data="{
+            open: false,
+            title: 'Konfirmasi Tindakan',
+            message: '',
+            confirmLabel: 'Ya, Lanjutkan',
+            onConfirm: null,
+            show(detail) {
+                this.title = detail?.title || 'Konfirmasi Tindakan';
+                this.message = detail?.message || 'Apakah Anda yakin ingin melanjutkan?';
+                this.confirmLabel = detail?.confirmLabel || 'Ya, Lanjutkan';
+                this.onConfirm = typeof detail?.onConfirm === 'function' ? detail.onConfirm : null;
+                this.open = true;
+            },
+            confirm() {
+                const cb = this.onConfirm;
+                this.open = false;
+                this.onConfirm = null;
+                if (cb) cb();
+            }
+         }"
+         @admin:confirm.window="show($event.detail)"
+         @keydown.escape.window="open = false"
+         x-show="open"
+         x-cloak
+         class="fixed inset-0 z-[9998] overflow-y-auto"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="admin-confirm-title">
+        <div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity" @click="open = false"></div>
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div x-transition:enter="ease-out duration-150"
+                 x-transition:enter-start="opacity-0 scale-95"
+                 x-transition:enter-end="opacity-100 scale-100"
+                 class="relative w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 p-6 shadow-2xl space-y-4">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <h3 id="admin-confirm-title" class="text-base font-bold text-white" x-text="title">Konfirmasi Tindakan</h3>
+                        <p class="text-xs text-slate-300 mt-1.5 leading-relaxed" x-text="message"></p>
+                    </div>
+                </div>
+                <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+                    <button type="button" @click="open = false"
+                            class="min-h-10 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-semibold transition-colors">
+                        Batal
+                    </button>
+                    <button type="button" @click="confirm()"
+                            class="min-h-10 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm shadow-indigo-600/25 transition-colors"
+                            x-text="confirmLabel">
+                        Ya, Lanjutkan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Global Alpine Toast Notification (replaces native window.alert) --}}
+    <div x-data="{
+            toasts: [],
+            add(detail) {
+                const id = Date.now() + Math.random();
+                const type = detail?.type || 'success';
+                const message = detail?.message || '';
+                if (!message) return;
+                this.toasts.push({ id, type, message });
+                setTimeout(() => {
+                    this.toasts = this.toasts.filter(t => t.id !== id);
+                }, 4000);
+            }
+         }"
+         @admin:toast.window="add($event.detail)"
+         class="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+        <template x-for="toast in toasts" :key="toast.id">
+            <div x-transition.opacity.duration.150ms
+                 class="pointer-events-auto p-3.5 rounded-2xl border shadow-2xl backdrop-blur-md flex items-start gap-3 text-xs font-medium"
+                 :class="toast.type === 'error'
+                    ? 'bg-slate-900/95 border-rose-500/30 text-rose-300'
+                    : 'bg-slate-900/95 border-emerald-500/30 text-emerald-300'">
+                <span class="flex-1 leading-relaxed" x-text="toast.message"></span>
+                <button type="button" @click="toasts = toasts.filter(t => t.id !== toast.id)" class="text-slate-400 hover:text-white shrink-0">✕</button>
+            </div>
+        </template>
+    </div>
 </body>
 </html>

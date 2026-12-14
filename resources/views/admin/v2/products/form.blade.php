@@ -31,36 +31,32 @@
         <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">Nama produk
             <input name="name" value="{{ old('name', $product?->name) }}" required maxlength="100" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-md text-on-surface">
         </label>
-        <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">Supplier utama
-            <select name="provider_id" required class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-md text-on-surface">
-                <option value="">Pilih supplier</option>
-                @foreach($providers as $provider)
-                    <option value="{{ $provider->id }}" @selected((string) old('provider_id', $product?->provider_id) === (string) $provider->id)>{{ $provider->name }} ({{ $provider->code }})</option>
-                @endforeach
-            </select>
-        </label>
-        <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">Kategori
-            <select name="category_id" required class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-md text-on-surface">
-                <option value="">Pilih kategori</option>
-                @foreach($categories as $category)
-                    <option value="{{ $category->id }}" @selected((string) old('category_id', $product?->category_id) === (string) $category->id)>{{ $category->name }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">Operator (opsional)
-            <select name="operator_id" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-md text-on-surface">
-                <option value="">Tanpa operator</option>
-                @foreach($operators as $operator)
-                    <option value="{{ $operator->id }}" @selected((string) old('operator_id', $product?->operator_id) === (string) $operator->id)>{{ $operator->name }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">Jenis produk
-            <select name="product_type" required class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md text-label-md text-on-surface">
-                <option value="prepaid" @selected(old('product_type', $product?->product_type ?? 'prepaid') === 'prepaid')>Prabayar</option>
-                <option value="postpaid" @selected(old('product_type', $product?->product_type) === 'postpaid')>Pascabayar</option>
-            </select>
-        </label>
+        <x-admin.v2.select
+            name="provider_id"
+            label="Supplier utama"
+            placeholder="Pilih supplier"
+            :value="(string) old('provider_id', $product?->provider_id ?? '')"
+            :options="$providers->map(fn ($p) => ['value' => (string) $p->id, 'label' => $p->name.' ('.$p->code.')'])->values()->all()" />
+        <x-admin.v2.select
+            name="category_id"
+            label="Kategori"
+            placeholder="Pilih kategori"
+            :value="(string) old('category_id', $product?->category_id ?? '')"
+            :options="$categories->map(fn ($c) => ['value' => (string) $c->id, 'label' => $c->name])->values()->all()" />
+        <x-admin.v2.select
+            name="operator_id"
+            label="Operator (opsional)"
+            placeholder="Tanpa operator"
+            :value="(string) old('operator_id', $product?->operator_id ?? '')"
+            :options="$operators->map(fn ($o) => ['value' => (string) $o->id, 'label' => $o->name])->values()->all()" />
+        <x-admin.v2.select
+            name="product_type"
+            label="Jenis produk"
+            placeholder="Pilih jenis"
+            :value="(string) old('product_type', $product?->product_type ?? 'prepaid')"
+            :includeBlank="false"
+            :searchable="false"
+            :options="[['value' => 'prepaid', 'label' => 'Prabayar'], ['value' => 'postpaid', 'label' => 'Pascabayar']]" />
         <label class="flex flex-col gap-gutter-xs font-label text-label-sm text-on-surface-variant">Harga modal supplier (Rp)
             <input type="number" name="base_price_rupiah" value="{{ old('base_price_rupiah', $basePrice) }}" min="0" step="0.01" required inputmode="decimal" class="min-h-10 rounded-md border border-outline bg-surface px-gutter-md font-mono text-label-md text-on-surface">
         </label>

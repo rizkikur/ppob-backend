@@ -1780,7 +1780,7 @@ paths:
       tags: [Partner]
       summary: Katalog produk dengan harga jual khusus partner
       description: |
-        Mengambil daftar produk aktif beserta harga beli khusus partner (ADR-006: flat rate partner_product_prices atau fallback base_price + admin_fee).
+        Mengambil daftar produk aktif yang tersedia bagi partner beserta harga jualnya (ADR-006: harga khusus partner_product_prices atau fallback base_price + admin_fee). Mode katalog `all` (default) mengembalikan semua produk aktif; mode `selected` hanya mengembalikan produk yang diizinkan pada allowlist partner.
       parameters:
         - in: query
           name: category
@@ -1907,7 +1907,7 @@ paths:
         '401':
           description: API key atau signature tidak valid
         '404':
-          description: Produk dengan SKU tersebut tidak ditemukan
+          description: Produk tidak ditemukan atau tidak tersedia pada katalog partner (PRODUCT_NOT_FOUND)
         '409':
           description: Idempotency conflict. Input atau operasi berbeda menghasilkan `IDEMPOTENCY_PAYLOAD_MISMATCH` tanpa data respons awal. Pengulangan yang cocok menghasilkan `IDEMPOTENCY_CONFLICT` dengan data respons awal jika hash tersedia.
         '422':

@@ -1,6 +1,8 @@
 @php
     $productTabs = [
         ['route' => 'admin.v2.products.index', 'match' => 'admin.v2.products.index', 'icon' => 'inventory_2', 'label' => 'Katalog Produk'],
+        ['route' => 'admin.v2.products.categories.index', 'match' => 'admin.v2.products.categories.*', 'icon' => 'category', 'label' => 'Kategori'],
+        ['route' => 'admin.v2.products.operators.index', 'match' => 'admin.v2.products.operators.*', 'icon' => 'cell_tower', 'label' => 'Operator'],
         ['route' => 'admin.v2.products.prices.index', 'match' => 'admin.v2.products.prices.*', 'icon' => 'sell', 'label' => 'Daftar Harga'],
         ['route' => 'admin.v2.products.rules.index', 'match' => 'admin.v2.products.rules.*', 'icon' => 'rule', 'label' => 'Aturan Harga'],
         ['route' => 'admin.v2.products.history.index', 'match' => 'admin.v2.products.history.*', 'icon' => 'history', 'label' => 'Riwayat Perubahan Harga'],

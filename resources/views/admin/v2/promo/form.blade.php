@@ -148,14 +148,14 @@
             <label for="starts_at" class="font-label text-label-sm text-on-surface-variant">Mulai Berlaku (WIB)</label>
             <input id="starts_at" type="datetime-local" name="starts_at"
                    value="{{ old('starts_at', $defaultStartsAt) }}"
-                   class="w-full min-h-10 px-gutter-md py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                   class="w-full min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
         </div>
 
         <div class="flex flex-col gap-gutter-xs">
             <label for="ends_at" class="font-label text-label-sm text-on-surface-variant">Berakhir Pada (WIB)</label>
             <input id="ends_at" type="datetime-local" name="ends_at"
                    value="{{ old('ends_at', $defaultEndsAt) }}"
-                   class="w-full min-h-10 px-gutter-md py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                   class="w-full min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
         </div>
     </div>
 

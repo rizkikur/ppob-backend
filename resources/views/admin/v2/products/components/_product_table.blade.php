@@ -9,6 +9,7 @@
                     <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant">Kategori</th>
                     <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant">Provider Utama</th>
                     <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant text-right">HPP Supplier</th>
+                    <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant text-right">Harga Jual</th>
                     <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant text-center">Tipe</th>
                     <th class="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-variant text-center">Status</th>
                     <th class="px-gutter-xl py-gutter-md font-label text-label-sm text-on-surface-variant text-right">Aksi</th>
@@ -34,6 +35,10 @@
                         </td>
                         <td class="px-gutter-lg py-gutter-md text-right font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
                             {{ $prod->base_price_cents ? $prod->base_price_cents->format() : 'Rp 0' }}
+                        </td>
+                        <td class="px-gutter-lg py-gutter-md text-right font-mono text-mono-md font-semibold text-primary tabular-nums whitespace-nowrap">
+                            @php($sellPrice = $prod->selling_price_cents ?? $prod->base_price_cents)
+                            {{ $sellPrice instanceof \App\Domain\Shared\ValueObjects\Money ? $sellPrice->format() : ($sellPrice ? 'Rp '.number_format($sellPrice / 100, 0, ',', '.') : 'Rp 0') }}
                         </td>
                         <td class="px-gutter-lg py-gutter-md text-center">
                             <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-surface-container text-on-surface-variant font-label text-label-sm uppercase">
@@ -64,7 +69,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="px-gutter-xl py-12 text-center font-label text-label-md text-on-surface-variant">
+                        <td colspan="9" class="px-gutter-xl py-12 text-center font-label text-label-md text-on-surface-variant">
                             Tidak ada produk yang cocok dengan pencarian.
                         </td>
                     </tr>

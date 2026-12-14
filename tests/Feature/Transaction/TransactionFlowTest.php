@@ -308,6 +308,30 @@ class TransactionFlowTest extends TestCase
         $this->assertCount(1, $pendingResponse->json('data'));
     }
 
+    public function test_history_cursor_returns_changes_after_a_server_snapshot(): void
+    {
+        Sanctum::actingAs($this->user);
+        $this->freezeSecond();
+        $emptyHistory = $this->getJson('/transactions')->assertOk();
+        $cursor = $emptyHistory->json('meta.sync_cursor');
+        $this->assertSame(now()->subSeconds(2)->toISOString(), $cursor);
+
+        $transaction = Transaction::create([
+            'user_id' => $this->user->id,
+            'product_id' => $this->product->id,
+            'customer_number' => '081234567891',
+            'amount_cents' => 550000,
+            'sell_price_cents' => 550000,
+            'status' => Transaction::STATUS_PENDING,
+            'idempotency_key' => 'TX-CURSOR-01',
+        ]);
+
+        $this->getJson('/transactions?'.http_build_query(['updated_since' => $cursor]))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $transaction->id);
+    }
+
     public function test_cannot_view_other_users_transaction(): void
     {
         // Transaksi milik user A

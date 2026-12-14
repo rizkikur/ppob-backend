@@ -54,7 +54,7 @@
                             {{ $balanceFormatted }}
                         </td>
                         <td class="px-gutter-lg py-gutter-md text-right font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                            {{ number_format($user->transactions_count ?? 0, 0, ',', '.') }}
+                            {{ number_format($user->transactions_this_month_count ?? 0, 0, ',', '.') }}
                         </td>
                         <td class="px-gutter-lg py-gutter-md text-center whitespace-nowrap">
                             <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm font-medium {{ $user->is_active ? 'bg-success-container text-on-success-container' : 'bg-error-container text-on-error-container' }}">

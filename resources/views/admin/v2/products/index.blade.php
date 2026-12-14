@@ -1,7 +1,20 @@
 @php
-    $categoryOptions = collect($categories ?? [])->map(fn ($c) => ['value' => $c->id, 'label' => $c->name])->values()->all();
-    $operatorOptions = collect($operators ?? [])->map(fn ($o) => ['value' => $o->id, 'label' => $o->name])->values()->all();
-    $providerOptions = collect($providers ?? [])->map(fn ($p) => ['value' => $p->id, 'label' => $p->name])->values()->all();
+    $toSelectOptions = static function ($items): array {
+        return collect($items ?? [])->map(function ($item, $key) {
+            if (is_string($item)) {
+                return ['value' => (string) $key, 'label' => $item];
+            }
+
+            return [
+                'value' => data_get($item, 'id'),
+                'label' => data_get($item, 'name'),
+            ];
+        })->values()->all();
+    };
+
+    $categoryOptions = $toSelectOptions($categories ?? []);
+    $operatorOptions = $toSelectOptions($operators ?? []);
+    $providerOptions = $toSelectOptions($providers ?? []);
 @endphp
 
 <x-admin.v2.layouts.app title="Produk & Harga" pageTitle="Katalog Produk & Harga" pageSubtitle="Kelola SKU PPOB, HPP supplier, dan status layanan.">

@@ -10,6 +10,12 @@ Views Root: `resources/views/admin/v2/`
 3. **100% Stitch Fidelity + Light/Dark Toggle:** Design tokens Stitch di-register di `resources/css/app.css` (`@theme` + CSS variables untuk Light & Dark mode), tanpa Tailwind CDN eksternal.
 4. **Wuz-Wuz UX:** Sidebar 1x load dengan `window.Seamless` (swap `<main>` + `AbortController` prefetch) dan tabel filter/search/pagination menggunakan komponen reusable Alpine `ajaxTable` (`fetch()` + `simplePaginate()`).
 
+## Keputusan Alur Finance V2
+
+- **Penyesuaian saldo manual:** untuk penggunaan saat ini oleh satu admin, mutasi diproses langsung setelah konfirmasi password dan pencatatan alasan/audit. Tidak perlu approval checker atau admin kedua agar alur operasional tetap cepat.
+- Keputusan ini berlaku untuk penyesuaian saldo manual saja. Persetujuan top-up manual tetap mengikuti alur approval top-up yang tersedia.
+- Jika nanti jumlah admin atau kebutuhan kontrol berubah, alur checker dapat ditambahkan sebagai perubahan kebijakan terpisah.
+
 ## Checklist Task Bertahap
 
 ### Phase 1 — Pondasi V2 & Dashboard (Target Awal)

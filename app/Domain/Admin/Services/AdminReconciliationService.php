@@ -24,9 +24,9 @@ class AdminReconciliationService
             // Internal estimated balance based on provider initial deposit minus cost of successful transactions
             // In a production system, this reads from provider_ledgers or config balance
             $recordedInitialCents = (int) ($provider->config['initial_deposit_cents'] ?? 500000000); // Default Rp 5.000.000
-            $totalCostCents = (int) Transaction::where('provider_id', $provider->id)
+            $totalCostCents = (int) Transaction::where('supplier_id', $provider->id)
                 ->where('status', 'success')
-                ->sum('cost_price_cents');
+                ->sum('amount_cents');
 
             $internalBalanceCents = max(0, $recordedInitialCents - $totalCostCents);
 

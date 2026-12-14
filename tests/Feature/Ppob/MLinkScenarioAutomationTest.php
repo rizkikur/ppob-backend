@@ -192,7 +192,7 @@ class MLinkScenarioAutomationTest extends TestCase
             $this->driver->inquiry('12000000000', 'PLN20');
             $this->fail('Harusnya melempar BusinessException untuk nomor tidak ditemukan');
         } catch (BusinessException $e) {
-            $this->assertStringContainsString('007', $e->getMessage());
+            $this->assertStringContainsString('Nomor tidak ditemukan', $e->getMessage());
         }
 
         // 5. Query Gagal - Timeout (12000000003)
@@ -200,7 +200,7 @@ class MLinkScenarioAutomationTest extends TestCase
             $this->driver->inquiry('12000000003', 'PLN20');
             $this->fail('Harusnya melempar BusinessException untuk timeout');
         } catch (BusinessException $e) {
-            $this->assertStringContainsString('003', $e->getMessage());
+            $this->assertStringContainsString('Timeout', $e->getMessage());
         }
 
         // 6. Query Gagal - Gangguan Biller (12000000004)
@@ -208,7 +208,7 @@ class MLinkScenarioAutomationTest extends TestCase
             $this->driver->inquiry('12000000004', 'PLN20');
             $this->fail('Harusnya melempar BusinessException untuk gangguan biller');
         } catch (BusinessException $e) {
-            $this->assertStringContainsString('006', $e->getMessage());
+            $this->assertStringContainsString('Gangguan Biller', $e->getMessage());
         }
     }
 

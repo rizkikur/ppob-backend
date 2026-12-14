@@ -4,6 +4,7 @@ namespace App\Domain\Transaction\Services;
 
 use App\Domain\Auth\Models\User;
 use App\Domain\Inquiry\Models\Inquiry;
+use App\Domain\Notification\Services\NotificationService;
 use App\Domain\Partner\Jobs\DeliverWebhookJob;
 use App\Domain\Partner\Models\Partner;
 use App\Domain\Partner\Models\WebhookDelivery;
@@ -187,6 +188,10 @@ class TransactionService
             throw BusinessException::productInactive();
         }
 
+        if (! $partner->allowsProduct($product)) {
+            throw BusinessException::productNotFound($product->sku_code);
+        }
+
         // Ambil harga khusus partner (ADR-006: partner_product_prices atau fallback base+fee)
         $sellPrice = $partner->getPriceForProduct($product);
 
@@ -286,7 +291,7 @@ class TransactionService
 
             $this->dispatchPartnerWebhook($lockedTx);
 
-            app(\App\Domain\Notification\Services\NotificationService::class)->notifyTransactionSuccess($lockedTx);
+            app(NotificationService::class)->notifyTransactionSuccess($lockedTx);
 
             return $lockedTx;
         });
@@ -364,7 +369,7 @@ class TransactionService
 
             $this->dispatchPartnerWebhook($lockedTx);
 
-            app(\App\Domain\Notification\Services\NotificationService::class)->notifyTransactionFailed($lockedTx, $reason);
+            app(NotificationService::class)->notifyTransactionFailed($lockedTx, $reason);
 
             return $lockedTx;
         });

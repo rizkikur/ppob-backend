@@ -12,9 +12,13 @@ use App\Domain\Shared\Exceptions\BusinessException;
 use App\Domain\Wallet\Models\TopupRequest;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Http\Controllers\Controller;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminTopupApprovalController extends Controller
 {
@@ -83,6 +87,18 @@ class AdminTopupApprovalController extends Controller
     }
 
     /**
+     * Serve private transfer proof image securely to authorized admin.
+     */
+    public function proof(TopupRequest $topup): StreamedResponse
+    {
+        if (! $topup->proof_path || ! Storage::disk('local')->exists($topup->proof_path)) {
+            abort(404, 'Bukti transfer tidak ditemukan.');
+        }
+
+        return Storage::disk('local')->response($topup->proof_path);
+    }
+
+    /**
      * Approve topup request and credit user wallet.
      */
     public function approve(ApproveTopupRequest $request, TopupRequest $topup): RedirectResponse
@@ -90,10 +106,35 @@ class AdminTopupApprovalController extends Controller
         /** @var Admin $admin */
         $admin = auth('admin')->user();
 
+        $verifiedRupiah = $request->validated('verified_amount_rupiah');
+        $verifiedAmountCents = $verifiedRupiah !== null
+            ? (int) round(((float) $verifiedRupiah) * 100)
+            : null;
+        $bankReceivedAt = $request->validated('bank_received_at');
+
         try {
-            $this->financeService->approveTopup($topup, $admin, $request->validated('notes'));
+            $result = $this->financeService->approveTopup(
+                $topup,
+                $admin,
+                $request->validated('notes'),
+                $verifiedAmountCents,
+                $bankReceivedAt === null ? null : CarbonImmutable::parse($bankReceivedAt, 'Asia/Jakarta'),
+                $request->validated('bank_transfer_reference')
+            );
         } catch (BusinessException $exception) {
-            return redirect()->route($this->adminRoute('admin.finance.topups.show'), $topup)->with('error', $exception->getMessage());
+            return redirect()->route($this->adminRoute('admin.finance.topups.show'), $topup)->withInput()->with('error', $exception->getMessage());
+        } catch (UniqueConstraintViolationException $exception) {
+            $reference = $request->validated('bank_transfer_reference');
+            if ($reference === null || ! TopupRequest::where('bank_transfer_reference', mb_strtoupper(trim($reference)))->exists()) {
+                throw $exception;
+            }
+
+            return redirect()->route($this->adminRoute('admin.finance.topups.show'), $topup)->withInput()->with('error', 'Referensi mutasi bank sudah dipakai. Periksa kembali sebelum menyetujui tiket.');
+        }
+
+        if ($result->requiresReconciliation()) {
+            return redirect()->route($this->adminRoute('admin.finance.topups.show'), $topup)
+                ->with('success', 'Dana melewati batas transfer dan tercatat untuk rekonsiliasi Finance. Saldo belum dikreditkan.');
         }
 
         return redirect()

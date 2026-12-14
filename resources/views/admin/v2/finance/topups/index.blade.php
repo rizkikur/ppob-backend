@@ -28,29 +28,13 @@
     $topupStatusOptions = [
         ['value' => 'pending', 'label' => 'Pending'],
         ['value' => 'paid', 'label' => 'Paid (Sukses)'],
-        ['value' => 'rejected', 'label' => 'Rejected (Ditolak)'],
+        ['value' => 'failed', 'label' => 'Gagal / Ditolak'],
         ['value' => 'expired', 'label' => 'Expired'],
     ];
 @endphp
 
 <x-admin.v2.layouts.app title="Approval Top Up" pageTitle="Keuangan — Approval Top Up" pageSubtitle="Verifikasi permintaan isi saldo pengguna dan pantau mutasi ledger.">
     @include('admin.v2.finance.components._subnav')
-
-    {{-- 3 KPI Summary Cards --}}
-    <section aria-label="Ringkasan Top Up" class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-lg">
-        <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
-            <span class="font-label text-label-md text-on-surface-variant">Antrean Pending</span>
-            <span class="font-headline text-headline-lg text-on-surface tabular-nums">{{ number_format($metrics['pending_count'] ?? 0, 0, ',', '.') }}</span>
-        </div>
-        <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
-            <span class="font-label text-label-md text-on-surface-variant">Total Nominal Pending</span>
-            <span class="font-headline text-headline-lg text-on-surface tabular-nums">Rp {{ number_format((int) round(($metrics['pending_amount_cents'] ?? 0) / 100), 0, ',', '.') }}</span>
-        </div>
-        <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
-            <span class="font-label text-label-md text-on-surface-variant">Disetujui Hari Ini</span>
-            <span class="font-headline text-headline-lg text-success tabular-nums">Rp {{ number_format((int) round(($metrics['today_approved_amount_cents'] ?? 0) / 100), 0, ',', '.') }}</span>
-        </div>
-    </section>
 
     <div x-data="{
              ...ajaxTable('{{ route('admin.v2.finance.topups.index') }}'),
@@ -83,6 +67,32 @@
          @popstate.window="fetchTable(window.location.href, false)"
          class="flex flex-col gap-gutter-xl">
 
+        <div class="flex justify-end">
+            <button type="button"
+                    @click="startAsyncExport()"
+                    :disabled="isExporting"
+                    class="min-h-10 px-gutter-md py-gutter-xs rounded-md border border-outline bg-surface-card hover:bg-surface-container disabled:opacity-60 font-label text-label-sm text-on-surface inline-flex items-center gap-gutter-xs">
+                <span class="material-symbols-outlined text-title-md text-primary" :class="isExporting ? 'animate-spin' : ''" x-text="isExporting ? 'progress_activity' : 'download'">download</span>
+                <span x-text="isExporting ? 'Memproses...' : 'Export CSV'">Export CSV</span>
+            </button>
+        </div>
+
+        {{-- 3 KPI Summary Cards --}}
+    <section aria-label="Ringkasan Top Up" class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-lg">
+        <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface-variant">Antrean Pending</span>
+            <span class="font-headline text-headline-lg text-on-surface tabular-nums">{{ number_format($metrics['pending_count'] ?? 0, 0, ',', '.') }}</span>
+        </div>
+        <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface-variant">Total Nominal Pending</span>
+            <span class="font-headline text-headline-lg text-on-surface tabular-nums">Rp {{ number_format((int) round(($metrics['pending_amount_cents'] ?? 0) / 100), 0, ',', '.') }}</span>
+        </div>
+        <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface-variant">Disetujui Hari Ini</span>
+            <span class="font-headline text-headline-lg text-success tabular-nums">Rp {{ number_format((int) round(($metrics['today_approved_amount_cents'] ?? 0) / 100), 0, ',', '.') }}</span>
+        </div>
+    </section>
+
         <div class="bg-surface-card border border-outline-variant rounded-lg p-gutter-lg">
             <form x-ref="filterForm" method="GET" action="{{ route('admin.v2.finance.topups.index') }}" @submit.prevent="submitFilter()" class="flex flex-col gap-gutter-md">
                 <input type="hidden" name="start_date" :value="dateStart">
@@ -95,6 +105,7 @@
                             name="period"
                             label="Periode Tanggal"
                             placeholder="Semua Tanggal"
+                            x-model="period"
                             :value="$activePeriod"
                             defaultValue="all"
                             :options="$periodOptions"
@@ -121,16 +132,9 @@
                     </div>
 
                     <div class="flex items-center gap-gutter-sm">
-                        <button type="submit" class="flex-1 min-h-10 px-gutter-md py-gutter-xs rounded-md bg-primary text-on-primary font-label text-label-sm inline-flex items-center justify-center gap-gutter-xs">
+                        <button type="submit" class="min-h-10 px-gutter-md py-gutter-xs rounded-md bg-primary text-on-primary font-label text-label-sm inline-flex items-center justify-center gap-gutter-xs">
                             <span class="material-symbols-outlined text-title-md">filter_list</span>
                             <span>Filter</span>
-                        </button>
-                        <button type="button"
-                                @click="startAsyncExport()"
-                                :disabled="isExporting"
-                                class="min-h-10 px-gutter-md py-gutter-xs rounded-md border border-outline bg-surface-card hover:bg-surface-container disabled:opacity-60 font-label text-label-sm text-on-surface inline-flex items-center gap-gutter-xs">
-                            <span class="material-symbols-outlined text-title-md text-primary" :class="isExporting ? 'animate-spin' : ''" x-text="isExporting ? 'progress_activity' : 'download'">download</span>
-                            <span x-text="isExporting ? 'Memproses...' : 'Export CSV'">Export CSV</span>
                         </button>
                         <button type="button"
                                 @click="period = 'all'; applyPeriodPreset(); $nextTick(() => resetFilter())"

@@ -21,6 +21,8 @@ Route::middleware('throttle:api-auth-login')->group(function () {
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
+    Route::post('/auth/email/send-verification', [AuthController::class, 'sendEmailVerification']);
+    Route::post('/auth/email/verify', [AuthController::class, 'verifyEmail']);
     Route::post('/auth/fcm-token', [AuthController::class, 'updateFcmToken']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
 });

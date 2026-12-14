@@ -46,7 +46,7 @@
              dateStart: '{{ $curStart }}',
              dateEnd: '{{ $curEnd }}',
              liveEnabled: false,
-             eventSource: null,
+             liveTimer: null,
              lastLiveUpdate: '',
              activeExportJob: null,
              exportPollingTimer: null,
@@ -169,35 +169,30 @@
              toggleLive() {
                  this.liveEnabled = !this.liveEnabled;
                  if (this.liveEnabled) {
-                     this.startStream();
+                     this.startPolling();
                  } else {
-                     this.stopStream();
+                     this.stopPolling();
                  }
              },
-             startStream() {
-                 this.stopStream();
-                 try {
-                     const streamUrl = new URL('{{ route('admin.transactions.stream') }}', window.location.origin);
-                     if (this.$refs.filterForm) {
-                         for (const [k, v] of new FormData(this.$refs.filterForm).entries()) {
-                             if (typeof v === 'string' && v.trim() !== '') streamUrl.searchParams.set(k, v.trim());
-                         }
-                     }
-                     this.eventSource = new EventSource(streamUrl.toString());
-                     this.eventSource.addEventListener('transaction', () => {
-                         this.lastLiveUpdate = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                         this.submitFilter();
+             startPolling() {
+                 if (document.hidden || this.liveTimer !== null) return;
+                 this.liveTimer = setInterval(async () => {
+                     if (document.hidden || this.abortController) return;
+                     const refreshed = await this.fetchTable(window.location.href, false, {
+                         background: true,
+                         headers: { 'X-Transactions-Poll': '1' },
                      });
-                 } catch (e) {}
+                     if (refreshed && this.liveEnabled) {
+                         this.lastLiveUpdate = new Date().toLocaleTimeString('id-ID');
+                     }
+                 }, 5000);
              },
-             stopStream() {
-                 if (this.eventSource) {
-                     this.eventSource.close();
-                     this.eventSource = null;
-                 }
+             stopPolling() {
+                 clearInterval(this.liveTimer);
+                 this.liveTimer = null;
              },
              destroy() {
-                 this.stopStream();
+                 this.stopPolling();
                  if (this.exportPollingTimer) {
                      clearInterval(this.exportPollingTimer);
                      this.exportPollingTimer = null;
@@ -208,10 +203,7 @@
                  }
              }
          }"
-         x-init="const listPath = new URL('{{ route('admin.v2.transactions.index') }}', window.location.origin).pathname; if (window.location.pathname === listPath) { sessionStorage.setItem('v2_tx_list_url', window.location.href); }"
-         @v2-table-updated.window="if ($event.detail?.url) { const u = new URL($event.detail.url, window.location.origin); if (u.pathname === new URL('{{ route('admin.v2.transactions.index') }}', window.location.origin).pathname) { sessionStorage.setItem('v2_tx_list_url', u.href); } }"
-         @visibilitychange.window="if (document.hidden) { stopStream(); } else if (liveEnabled) { startStream(); }"
-         @popstate.window="fetchTable(window.location.href, false)"
+         @visibilitychange.window="if (document.hidden) { stopPolling(); } else if (liveEnabled) { startPolling(); }"
          @v2:global-search.window="if ($refs.txIdInput) { $refs.txIdInput.value = $event.detail; submitFilter(); }"
          class="flex flex-col gap-gutter-lg">
 
@@ -241,7 +233,7 @@
                         <label for="f-id" class="font-label text-label-sm text-on-surface-variant">ID Transaksi</label>
                         <input x-ref="txIdInput" id="f-id" name="tx_id" type="text"
                                value="{{ request('tx_id', $filters['tx_id'] ?? '') }}"
-                               placeholder="Contoh: FB-8841"
+                               placeholder="ID atau referensi lengkap"
                                class="min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
                     </div>
 
@@ -250,7 +242,7 @@
                         <label for="f-pelanggan" class="font-label text-label-sm text-on-surface-variant">No. Pelanggan</label>
                         <input id="f-pelanggan" name="customer_number" type="text"
                                value="{{ request('customer_number', $filters['customer_number'] ?? '') }}"
-                               placeholder="0812... / ID Meter"
+                               placeholder="Nomor atau ID meter lengkap"
                                class="min-h-10 px-gutter-sm py-gutter-xs bg-surface border border-outline rounded-md font-label text-label-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
                     </div>
 
@@ -340,9 +332,9 @@
                                 :class="liveEnabled ? 'border-success/40 bg-success-container text-on-success-container' : 'border-outline bg-surface-card text-on-surface-variant hover:bg-surface-container hover:text-on-surface'"
                                 class="min-h-10 px-gutter-md py-gutter-xs rounded-md border font-label text-label-sm flex items-center gap-gutter-sm transition-colors duration-100">
                             <span class="w-2 h-2 rounded-full" :class="liveEnabled ? 'bg-success animate-pulse' : 'bg-outline'"></span>
-                            <span x-text="liveEnabled ? 'Live Aktif' : 'Aktifkan Live'">Aktifkan Live</span>
+                            <span x-text="liveEnabled ? 'Otomatis aktif · 5 dtk' : 'Aktifkan refresh otomatis'">Aktifkan refresh otomatis</span>
                         </button>
-                        <span x-show="lastLiveUpdate" x-cloak class="font-label text-label-sm text-on-surface-variant" x-text="'Update: ' + lastLiveUpdate"></span>
+                        <span x-show="liveEnabled && lastLiveUpdate" x-cloak class="font-label text-label-sm text-on-surface-variant" x-text="'Tabel diperbarui ' + lastLiveUpdate"></span>
                     </div>
 
                     <div class="flex items-center gap-gutter-sm">
@@ -409,7 +401,7 @@
         </section>
 
         {{-- Summary Strip + Transactions Table (AJAX Swappable) --}}
-        <div x-ref="tableContainer" @click="handleTableClick($event)">
+        <div x-ref="tableContainer" @click="if (!$event.metaKey && !$event.ctrlKey && !$event.shiftKey && !$event.altKey && $event.button === 0) handleTableClick($event)">
             @include('admin.v2.transactions.components._transaction_table')
         </div>
     </div>

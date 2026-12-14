@@ -4,6 +4,8 @@ namespace Tests\Feature\Wallet;
 
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
+use App\Domain\Shared\ValueObjects\Money;
+use App\Domain\Wallet\Models\ManualTopupDestination;
 use App\Domain\Wallet\Models\TopupRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -128,14 +130,15 @@ class TopupIdempotencyTest extends TestCase
         Sanctum::actingAs($this->user);
         $topup = TopupRequest::create([
             'user_id' => $this->user->id,
-            'amount_cents' => \App\Domain\Shared\ValueObjects\Money::fromCents(5000000),
+            'amount_cents' => Money::fromCents(5000000),
             'method' => 'manual_transfer',
             'status' => TopupRequest::STATUS_PENDING,
         ]);
 
         $this->getJson("/wallet/topup/{$topup->id}")
             ->assertOk()
-            ->assertJsonPath('data.status', TopupRequest::STATUS_PENDING);
+            ->assertJsonPath('data.status', TopupRequest::STATUS_PENDING)
+            ->assertJsonPath('data.transfer_destination', null);
 
         $topup->update(['status' => TopupRequest::STATUS_PAID]);
         $this->getJson("/wallet/topup/{$topup->id}")
@@ -148,5 +151,42 @@ class TopupIdempotencyTest extends TestCase
         $other->save();
         Sanctum::actingAs($other);
         $this->getJson("/wallet/topup/{$topup->id}")->assertNotFound();
+    }
+
+    public function test_manual_topup_keeps_its_original_transfer_destination(): void
+    {
+        Sanctum::actingAs($this->user);
+        $destination = [
+            'bank_name' => 'Test Bank',
+            'account_number' => '0000000001',
+            'account_name' => 'Test Recipient',
+        ];
+        config(['ppob.manual_topup_destination' => $destination]);
+
+        $created = $this->withHeader('Idempotency-Key', 'manual-destination')
+            ->postJson('/wallet/topup', [
+                'amount' => 5000000,
+                'method' => 'manual_transfer',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.transfer_destination', $destination);
+
+        $updatedDestination = [...$destination, 'account_number' => '0000000002'];
+        ManualTopupDestination::query()->forceCreate([
+            'id' => ManualTopupDestination::ACTIVE_ID,
+            ...$updatedDestination,
+        ]);
+        $this->getJson('/wallet/channels')->assertOk()->assertJsonFragment([
+            'account_number' => $updatedDestination['account_number'],
+        ]);
+        $this->withHeader('Idempotency-Key', 'manual-destination-updated')
+            ->postJson('/wallet/topup', ['amount' => 5000000, 'method' => 'manual_transfer'])
+            ->assertCreated()
+            ->assertJsonPath('data.transfer_destination', $updatedDestination);
+
+        $topupId = $created->json('data.id');
+        $this->getJson("/wallet/topup/{$topupId}")
+            ->assertOk()
+            ->assertJsonPath('data.transfer_destination', $destination);
     }
 }
