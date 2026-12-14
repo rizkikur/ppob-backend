@@ -64,26 +64,31 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Protokol Request</label>
-                    <select name="protocol" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        <option value="json" {{ old('protocol') === 'json' ? 'selected' : '' }}>JSON REST API (Standar)</option>
-                        <option value="otomax" {{ old('protocol') === 'otomax' ? 'selected' : '' }}>Otomax Engine</option>
-                        <option value="irs" {{ old('protocol') === 'irs' ? 'selected' : '' }}>IRS Protocol</option>
-                    </select>
+                    <x-admin.v2.select
+                        id="partner_protocol"
+                        name="protocol"
+                        label="Protokol Request"
+                        :value="(string) old('protocol', 'json')"
+                        :includeBlank="false"
+                        :searchable="false"
+                        :options="[['value' => 'json', 'label' => 'JSON REST API (Standar)'], ['value' => 'otomax', 'label' => 'Otomax Engine'], ['value' => 'irs', 'label' => 'IRS Protocol']]" />
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Mode Respon</label>
-                    <select name="response_mode" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        <option value="sync" {{ old('response_mode') === 'sync' ? 'selected' : '' }}>Sync (Langsung Tunggu SN / Status)</option>
-                        <option value="async" {{ old('response_mode', 'async') === 'async' ? 'selected' : '' }}>Async (Callback Webhook)</option>
-                    </select>
+                    <x-admin.v2.select
+                        id="partner_response_mode"
+                        name="response_mode"
+                        label="Mode Respon"
+                        :value="(string) old('response_mode', 'async')"
+                        :includeBlank="false"
+                        :searchable="false"
+                        :options="[['value' => 'sync', 'label' => 'Sync (Langsung Tunggu SN / Status)'], ['value' => 'async', 'label' => 'Async (Callback Webhook)']]" />
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Rate Limit (Req / Menit)</label>
                     <input type="number" name="rate_limit_rpm" value="{{ old('rate_limit_rpm', 60) }}" min="10" max="1000" required
-                           class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
+                           class="w-full min-h-10 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
                 </div>
 
                 <div class="sm:col-span-3">

@@ -2,11 +2,17 @@
 
 namespace App\Domain\Admin\Http\Controllers\Provider;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
+use App\Domain\Admin\Http\Requests\StoreProviderErrorMappingRequest;
 use App\Domain\Admin\Http\Requests\ToggleProviderStatusRequest;
+use App\Domain\Admin\Http\Requests\UpdateProviderSettingsRequest;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Services\AdminProviderManagementService;
+use App\Domain\Ppob\Services\ProviderErrorMappingService;
 use App\Domain\Product\Models\Provider;
+use App\Domain\Product\Models\ProviderErrorMapping;
 use App\Domain\Product\Models\ProviderProduct;
+use App\Domain\Shared\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -16,6 +22,8 @@ use Illuminate\View\View;
 
 class AdminProviderController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminProviderManagementService $providerService
     ) {}
@@ -28,7 +36,7 @@ class AdminProviderController extends Controller
         $providers = $this->providerService->getProvidersWithCircuitStatus();
         $incidentLogs = $this->providerService->getProviderIncidentLogs(null, 8);
 
-        return view('admin.providers.index', [
+        return view($this->adminView('admin.providers.index'), [
             'providers' => $providers,
             'incidentLogs' => $incidentLogs,
         ]);
@@ -55,9 +63,9 @@ class AdminProviderController extends Controller
 
         $incidentLogs = $this->providerService->getProviderIncidentLogs($provider, 12);
         $lastPing = Cache::get("provider:{$provider->code}:last_ping");
-        $standardErrors = \App\Domain\Ppob\Services\ProviderErrorMappingService::getStandardErrorDefinitions();
+        $standardErrors = ProviderErrorMappingService::getStandardErrorDefinitions();
 
-        $formattedProducts = $provider->upstreamProducts->map(fn($p) => [
+        $formattedProducts = $provider->upstreamProducts->map(fn ($p) => [
             'id' => $p->id,
             'supplier_sku' => $p->supplier_sku,
             'name' => $p->name,
@@ -68,7 +76,7 @@ class AdminProviderController extends Controller
             'inquiry_url' => $p->inquiry_url ?? '',
             'payment_url' => $p->payment_url ?? '',
             'last_synced' => $p->last_synced_at?->format('d/m/Y H:i') ?? '-',
-            'sku_link' => route('admin.products.index') . '?search=' . urlencode($p->supplier_sku),
+            'sku_link' => route('admin.products.index').'?search='.urlencode($p->supplier_sku),
             'edit_url' => route('admin.providers.products.update', ['provider' => $provider, 'product' => $p]),
             'delete_url' => route('admin.providers.products.destroy', ['provider' => $provider, 'product' => $p]),
         ]);
@@ -85,7 +93,7 @@ class AdminProviderController extends Controller
     /**
      * Update provider settings, connection credentials, and routing limits.
      */
-    public function update(\App\Domain\Admin\Http\Requests\UpdateProviderSettingsRequest $request, Provider $provider): RedirectResponse
+    public function update(UpdateProviderSettingsRequest $request, Provider $provider): RedirectResponse
     {
         /** @var Admin $admin */
         $admin = auth('admin')->user();
@@ -126,7 +134,7 @@ class AdminProviderController extends Controller
     /**
      * Store or update error code mapping for provider.
      */
-    public function storeErrorMapping(\App\Domain\Admin\Http\Requests\StoreProviderErrorMappingRequest $request, Provider $provider): RedirectResponse
+    public function storeErrorMapping(StoreProviderErrorMappingRequest $request, Provider $provider): RedirectResponse
     {
         /** @var Admin $admin */
         $admin = auth('admin')->user();
@@ -145,7 +153,7 @@ class AdminProviderController extends Controller
     /**
      * Delete error code mapping for provider.
      */
-    public function destroyErrorMapping(Provider $provider, \App\Domain\Product\Models\ProviderErrorMapping $mapping): RedirectResponse
+    public function destroyErrorMapping(Provider $provider, ProviderErrorMapping $mapping): RedirectResponse
     {
         /** @var Admin $admin */
         $admin = auth('admin')->user();
@@ -214,7 +222,7 @@ class AdminProviderController extends Controller
     /**
      * Delete upstream product.
      */
-    public function destroyProduct(Provider $provider, \App\Domain\Product\Models\ProviderProduct $product): RedirectResponse
+    public function destroyProduct(Provider $provider, ProviderProduct $product): RedirectResponse
     {
         /** @var Admin $admin */
         $admin = auth('admin')->user();
@@ -275,11 +283,21 @@ class AdminProviderController extends Controller
         /** @var Admin $admin */
         $admin = auth('admin')->user();
 
-        $result = $this->providerService->importSelectedUpstreamProducts(
-            provider: $provider,
-            selectedSkus: $validated['selected_skus'],
-            admin: $admin
-        );
+        try {
+            $result = $this->providerService->importSelectedUpstreamProducts(
+                provider: $provider,
+                selectedSkus: $validated['selected_skus'],
+                admin: $admin
+            );
+        } catch (BusinessException $exception) {
+            if ($request->ajax() || $request->wantsJson()) {
+                throw $exception;
+            }
+
+            return redirect()
+                ->route('admin.providers.show', ['provider' => $provider, 'tab' => 'products'])
+                ->withErrors(['catalog' => $exception->getMessage()]);
+        }
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([

@@ -75,7 +75,7 @@
                             <form action="{{ route('admin.partners.routing_rules.destroy', [$partner, $rule]) }}"
                                   method="POST"
                                   class="inline"
-                                  onsubmit="return confirm('Hapus aturan failover ini?');">
+                                  data-admin-confirm="Hapus aturan failover ini?">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit"

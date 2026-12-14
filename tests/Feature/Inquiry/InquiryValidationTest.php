@@ -4,6 +4,7 @@ namespace Tests\Feature\Inquiry;
 
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
+use App\Domain\Ppob\Services\PpobService;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\ProductCategory;
 use App\Domain\Product\Models\Provider;
@@ -83,6 +84,21 @@ class InquiryValidationTest extends TestCase
     /**
      * ATURAN KERAS: Inquiry wajib ditolak untuk produk prepaid (PRODUCT_TYPE_MISMATCH HTTP 422).
      */
+    public function test_both_inquiry_routes_require_authentication_before_calling_the_supplier(): void
+    {
+        $supplier = \Mockery::mock(PpobService::class);
+        $supplier->shouldNotReceive('inquiry');
+        $this->app->instance(PpobService::class, $supplier);
+
+        foreach (['/inquiry', '/api/v1/inquiry'] as $uri) {
+            $this->postJson($uri, ['sku_code' => 'PLN-POSTPAID', 'customer_number' => '1234567890'])
+                ->assertUnauthorized()
+                ->assertJsonPath('error_code', 'UNAUTHENTICATED');
+        }
+
+        $this->assertDatabaseCount('inquiries', 0);
+    }
+
     public function test_inquiry_fails_for_prepaid_sku(): void
     {
         Sanctum::actingAs($this->user);

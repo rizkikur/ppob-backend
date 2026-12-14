@@ -43,7 +43,7 @@ class MoneyTest extends TestCase
     public function test_formats_rupiah(): void
     {
         $money = Money::fromCents(500000);
-        $this->assertEquals('Rp 5.000,00', $money->format());
+        $this->assertEquals('Rp. 5.000', $money->format());
     }
 
     public function test_comparison(): void

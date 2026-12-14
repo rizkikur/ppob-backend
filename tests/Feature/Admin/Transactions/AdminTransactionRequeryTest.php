@@ -4,7 +4,6 @@ namespace Tests\Feature\Admin\Transactions;
 
 use App\Domain\Admin\Enums\AdminRole;
 use App\Domain\Admin\Models\Admin;
-use App\Domain\Admin\Models\AdminAuditLog;
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
 use App\Domain\Ppob\Services\PpobService;
@@ -22,8 +21,11 @@ class AdminTransactionRequeryTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private User $user;
+
     private Product $product;
+
     private Provider $provider;
 
     protected function setUp(): void
@@ -170,6 +172,11 @@ class AdminTransactionRequeryTest extends TestCase
 
         $transaction->refresh();
         $this->assertEquals(Transaction::STATUS_FAILED, $transaction->status);
+        $this->assertDatabaseHas('wallet_mutations', [
+            'user_id' => $transaction->user_id,
+            'reference_type' => 'refund',
+            'reference_id' => $transaction->id,
+        ]);
         $this->assertEquals('Nomor tujuan tidak terdaftar', $transaction->failure_reason);
     }
 }

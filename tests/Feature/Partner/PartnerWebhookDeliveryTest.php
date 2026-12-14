@@ -64,7 +64,7 @@ class PartnerWebhookDeliveryTest extends TestCase
             'secret' => encrypt($this->rawSecret),
             'response_mode' => 'async',
             'callback_url' => 'https://partner.example.com/api/callback',
-            'callback_secret' => 'secret_callback_123',
+            'callback_secret' => encrypt('secret_callback_123'),
             'is_active' => true,
         ]);
     }
@@ -141,6 +141,37 @@ class PartnerWebhookDeliveryTest extends TestCase
                 && $data['data']['status'] === 'success'
                 && $data['data']['sn'] === 'SN-TSEL-9999';
         });
+    }
+
+    public function test_unreadable_callback_secret_does_not_send_webhook(): void
+    {
+        Queue::fake([DeliverWebhookJob::class]);
+        Http::fake();
+        $this->partner->update(['callback_secret' => 'unreadable-credential']);
+
+        $transaction = Transaction::create([
+            'user_id' => $this->partner->getOrCreateUser()->id,
+            'partner_id' => $this->partner->id,
+            'product_id' => $this->product->id,
+            'customer_number' => '081234567890',
+            'amount_cents' => 1000000,
+            'sell_price_cents' => 1000000,
+            'status' => Transaction::STATUS_SUCCESS,
+            'idempotency_key' => 'callback-credential-failure',
+        ]);
+        $delivery = WebhookDelivery::create([
+            'partner_id' => $this->partner->id,
+            'transaction_id' => $transaction->id,
+            'attempt' => 1,
+            'status' => WebhookDelivery::STATUS_PENDING,
+            'callback_url' => $this->partner->callback_url,
+        ]);
+
+        (new DeliverWebhookJob($delivery->id))->handle();
+
+        Http::assertNothingSent();
+        $this->assertSame(WebhookDelivery::STATUS_FAILED, $delivery->fresh()->status);
+        Queue::assertPushed(DeliverWebhookJob::class);
     }
 
     public function test_webhook_retry_on_client_failure_with_exponential_backoff(): void

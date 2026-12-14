@@ -22,8 +22,11 @@ class RealtimeStreamTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private User $user;
+
     private Product $product;
+
     private Provider $provider;
 
     protected function setUp(): void
@@ -93,9 +96,7 @@ class RealtimeStreamTest extends TestCase
         $this->assertStringContainsString('text/event-stream', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('no-cache', $response->headers->get('Cache-Control'));
 
-        ob_start();
-        $response->sendContent();
-        $content = ob_get_clean();
+        $content = $response->streamedContent();
 
         $this->assertStringContainsString('event: initial', $content);
         $this->assertStringContainsString('metrics', $content);
@@ -103,21 +104,17 @@ class RealtimeStreamTest extends TestCase
 
     public function test_transactions_stream_requires_authentication(): void
     {
-        $response = $this->get(route('admin.transactions.stream'));
-        $response->assertRedirect(route('admin.login'));
+        $this->get(route('admin.transactions.stream'))->assertRedirect(route('admin.login'));
     }
 
     public function test_transactions_stream_returns_sse_headers_and_connected_event(): void
     {
         $response = $this->actingAs($this->admin, 'admin')
             ->get(route('admin.transactions.stream', ['duration' => 1, 'status' => 'pending']));
-
-        $response->assertStatus(200);
+        $response->assertOk();
         $this->assertStringContainsString('text/event-stream', $response->headers->get('Content-Type'));
 
-        ob_start();
-        $response->sendContent();
-        $content = ob_get_clean();
+        $content = $response->streamedContent();
 
         $this->assertStringContainsString('event: connected', $content);
         $this->assertStringContainsString('status":"connected"', $content);

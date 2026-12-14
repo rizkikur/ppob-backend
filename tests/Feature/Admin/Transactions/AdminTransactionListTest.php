@@ -19,10 +19,15 @@ class AdminTransactionListTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private User $user;
+
     private Provider $providerA;
+
     private Provider $providerB;
+
     private Product $productA;
+
     private Product $productB;
 
     protected function setUp(): void
@@ -116,7 +121,7 @@ class AdminTransactionListTest extends TestCase
         $response = $this->get('/admin/transactions');
 
         $response->assertStatus(200);
-        $response->assertSee('Manajemen & Monitoring Transaksi', false);
+        $response->assertSee('data-transaction-results', false);
         $response->assertSee('#'.$trx->id);
         $response->assertSee('081299998888');
         $response->assertSee('REF-DIGI-101');
@@ -253,31 +258,15 @@ class AdminTransactionListTest extends TestCase
         $response->assertDontSee('081233339999');
     }
 
-    public function test_admin_can_export_transactions_to_csv(): void
+    public function test_sync_csv_export_query_is_retired_in_favor_of_async_export(): void
     {
-        Transaction::create([
-            'user_id' => $this->user->id,
-            'product_id' => $this->productA->id,
-            'customer_number' => '081299991234',
-            'amount_cents' => 1000000,
-            'sell_price_cents' => 1100000,
-            'status' => Transaction::STATUS_SUCCESS,
-            'idempotency_key' => 'idem-export-1',
-            'provider_response' => ['sn' => 'SN-EXCEL-TEST'],
-        ]);
-
         $this->actingAs($this->admin, 'admin');
 
         $response = $this->get('/admin/transactions?export=csv');
 
         $response->assertStatus(200);
-        $this->assertTrue(str_contains($response->headers->get('content-type'), 'text/csv'));
-        $this->assertStringContainsString('transaksi-ppob-', (string) $response->headers->get('content-disposition'));
-
-        // Capture streamed content
-        $csvContent = $response->streamedContent();
-        $this->assertStringContainsString('081299991234', $csvContent);
-        $this->assertStringContainsString('SN-EXCEL-TEST', $csvContent);
+        $this->assertStringContainsString('text/html', (string) $response->headers->get('content-type'));
+        $response->assertSee('startAsyncExport()', false);
     }
 
     public function test_live_refresh_returns_table_component_only(): void
@@ -383,8 +372,6 @@ class AdminTransactionListTest extends TestCase
         $response->assertSee('081288884444');
         $response->assertSee('Zero-Count O(1) Pagination');
         // Pastikan TIDAK merender seluruh layout / header luar untuk menghemat bandwidth & CPU
-        $response->assertDontSee('Manajemen & Monitoring Transaksi');
+        $response->assertDontSee('Cari transaksi dan periksa status');
     }
 }
-
-

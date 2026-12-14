@@ -10,7 +10,7 @@
         </div>
 
         <div class="flex items-center gap-2">
-            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium {{ $partner->is_active ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20' }}">
+            <span class="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full text-xs font-medium {{ $partner->is_active ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20' }}">
                 <span class="w-1.5 h-1.5 rounded-full {{ $partner->is_active ? 'bg-emerald-400' : 'bg-rose-400' }} mr-1.5"></span>
                 {{ $partner->is_active ? 'API Aktif' : 'Akses Ditangguhkan' }}
             </span>
@@ -30,12 +30,12 @@
                 </button>
             </div>
             <div x-data="{ copied: false }" class="flex items-center gap-2">
-                <div class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 font-mono text-xs text-indigo-300 select-all overflow-x-auto">
+                <div class="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 font-mono text-xs text-indigo-300 select-all overflow-x-auto">
                     {{ $partner->api_key }}
                 </div>
                 <button type="button"
                         @click="navigator.clipboard.writeText('{{ $partner->api_key }}'); copied = true; setTimeout(() => copied = false, 2000)"
-                        class="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-xl transition-all flex items-center gap-1.5">
+                        class="shrink-0 whitespace-nowrap px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-xl transition-all flex items-center gap-1.5">
                     <svg x-show="!copied" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
                     <svg x-show="copied" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                     <span x-text="copied ? 'Tersalin' : 'Salin'">Salin</span>
@@ -55,9 +55,9 @@
                 </button>
             </div>
             <div class="flex items-center gap-2">
-                <div class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 font-mono text-xs text-slate-500 tracking-widest flex items-center justify-between">
-                    <span>sk_live_••••••••••••••••••••••••••••••••••••••••</span>
-                    <span class="text-[11px] text-slate-500 uppercase tracking-normal">Terenkripsi</span>
+                <div class="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 font-mono text-xs text-slate-500 tracking-widest flex items-center justify-between gap-2 overflow-hidden">
+                    <span class="truncate">sk_live_••••••••••••••••••••••••••••••••••••••••</span>
+                    <span class="shrink-0 text-[11px] text-slate-500 uppercase tracking-normal">Terenkripsi</span>
                 </div>
             </div>
             <p class="text-[11px] text-slate-500 mt-1">

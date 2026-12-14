@@ -916,7 +916,7 @@
                 <button class="btn-claude btn-claude-secondary" onclick="openTesterModal()" style="border-color: rgba(217, 119, 87, 0.4); color: var(--accent);">
                     <span>⚡</span> API Console
                 </button>
-                <a href="/admin" class="btn-claude btn-claude-secondary" title="Buka Dashboard Web Admin">
+                <a href="{{ route('admin.index') }}" class="btn-claude btn-claude-secondary" title="Buka Dashboard Web Admin">
                     <span>💼</span> Web Admin
                 </a>
                 <a href="/docs" class="btn-claude btn-claude-secondary" title="Kembali ke tampilan Swagger Classic v1">

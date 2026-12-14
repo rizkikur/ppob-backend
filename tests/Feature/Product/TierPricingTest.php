@@ -123,7 +123,7 @@ class TierPricingTest extends TestCase
                     [
                         'sku_code' => 'TLS-5000',
                         'sell_price' => 600000,
-                        'sell_price_display' => 'Rp 6.000,00',
+                        'sell_price_display' => 'Rp. 6.000',
                     ],
                 ],
             ]);
@@ -139,7 +139,7 @@ class TierPricingTest extends TestCase
                     [
                         'sku_code' => 'TLS-5000',
                         'sell_price' => 550000,
-                        'sell_price_display' => 'Rp 5.500,00',
+                        'sell_price_display' => 'Rp. 5.500',
                     ],
                 ],
             ]);
@@ -162,7 +162,7 @@ class TierPricingTest extends TestCase
                     [
                         'sku_code' => 'TLS-5000',
                         'sell_price' => 550000,
-                        'sell_price_display' => 'Rp 5.500,00',
+                        'sell_price_display' => 'Rp. 5.500',
                     ],
                 ],
             ]);
@@ -187,6 +187,6 @@ class TierPricingTest extends TestCase
 
         $customPrice = $this->pricingService->getPriceForUser($this->product, $this->endUser);
         $this->assertEquals(625000, $customPrice->toCents());
-        $this->assertEquals('Rp 6.250,00', $customPrice->format());
+        $this->assertEquals('Rp. 6.250', $customPrice->format());
     }
 }

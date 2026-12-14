@@ -253,6 +253,38 @@ class RegisterLoginTest extends TestCase
             ]);
     }
 
+    public function test_registration_accepts_local_phone_and_compatibility_route_can_verify_it(): void
+    {
+        $phone = '081234567897';
+        $this->postJson('/auth/register', ['name' => 'New User', 'phone' => $phone])
+            ->assertCreated()
+            ->assertJsonPath('data.user.phone', $phone);
+
+        $this->postJson('/auth/otp/verify', [
+            'phone' => $phone,
+            'code' => $this->fakeDriver->lastCodeFor($phone),
+            'type' => 'register',
+        ])->assertOk()->assertJsonPath('data.user.is_verified', true);
+    }
+
+    public function test_compatibility_otp_route_defaults_to_login(): void
+    {
+        $user = User::create([
+            'user_tier_id' => UserTier::firstOrFail()->id,
+            'name' => 'Compatibility Login',
+            'phone' => '081234567898',
+            'role' => 'user',
+            'is_active' => true,
+            'is_verified' => true,
+        ]);
+        $this->postJson('/auth/otp', ['phone' => $user->phone, 'purpose' => 'login'])->assertOk();
+
+        $this->postJson('/auth/otp/verify', [
+            'phone' => $user->phone,
+            'code' => $this->fakeDriver->lastCodeFor($user->phone),
+        ])->assertOk()->assertJsonPath('data.user.id', $user->id);
+    }
+
     /**
      * Test login flow with OTP and logout
      */

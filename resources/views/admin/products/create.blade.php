@@ -41,7 +41,7 @@
                                value="{{ old('sku_code') }}"
                                placeholder="Contoh: TSEL10K, PLN20K"
                                required
-                               class="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 uppercase font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
+                               class="w-full min-h-10 bg-slate-900/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 uppercase font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
                     </div>
 
                     {{-- Name --}}
@@ -55,68 +55,52 @@
                                value="{{ old('name') }}"
                                placeholder="Contoh: Telkomsel 10.000 Reguler"
                                required
-                               class="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
+                               class="w-full min-h-10 bg-slate-900/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
                     </div>
 
                     {{-- Category --}}
                     <div>
-                        <label for="category_id" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                            Kategori <span class="text-rose-400">*</span>
-                        </label>
-                        <select id="category_id"
-                                name="category_id"
-                                required
-                                class="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
-                            <option value="">Pilih Kategori...</option>
-                            @foreach($categories as $cat)
-                                <option value="{{ $cat->id }}" @selected(old('category_id') == $cat->id)>{{ $cat->name }}</option>
-                            @endforeach
-                        </select>
+                        <x-admin.v2.select
+                            id="category_id"
+                            name="category_id"
+                            label="Kategori *"
+                            placeholder="Pilih Kategori..."
+                            :value="(string) old('category_id', '')"
+                            :options="$categories->map(fn ($cat) => ['value' => (string) $cat->id, 'label' => $cat->name])->values()->all()" />
                     </div>
 
                     {{-- Operator / Brand --}}
                     <div>
-                        <label for="operator_id" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                            Operator / Brand
-                        </label>
-                        <select id="operator_id"
-                                name="operator_id"
-                                class="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
-                            <option value="">-- Pilih Operator / Brand (Opsional) --</option>
-                            @foreach($operators as $op)
-                                <option value="{{ $op->id }}" @selected(old('operator_id') == $op->id)>{{ $op->name }} ({{ $op->code }})</option>
-                            @endforeach
-                        </select>
+                        <x-admin.v2.select
+                            id="operator_id"
+                            name="operator_id"
+                            label="Operator / Brand"
+                            placeholder="-- Pilih Operator / Brand (Opsional) --"
+                            :value="(string) old('operator_id', '')"
+                            :options="$operators->map(fn ($op) => ['value' => (string) $op->id, 'label' => $op->name.' ('.$op->code.')'])->values()->all()" />
                     </div>
 
                     {{-- Provider --}}
                     <div>
-                        <label for="provider_id" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                            Provider Utama <span class="text-rose-400">*</span>
-                        </label>
-                        <select id="provider_id"
-                                name="provider_id"
-                                required
-                                class="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
-                            <option value="">Pilih Provider...</option>
-                            @foreach($providers as $prov)
-                                <option value="{{ $prov->id }}" @selected(old('provider_id') == $prov->id)>{{ $prov->name }} ({{ $prov->code }})</option>
-                            @endforeach
-                        </select>
+                        <x-admin.v2.select
+                            id="provider_id"
+                            name="provider_id"
+                            label="Provider Utama *"
+                            placeholder="Pilih Provider..."
+                            :value="(string) old('provider_id', '')"
+                            :options="$providers->map(fn ($prov) => ['value' => (string) $prov->id, 'label' => $prov->name.' ('.$prov->code.')'])->values()->all()" />
                     </div>
 
                     {{-- Product Type --}}
                     <div>
-                        <label for="product_type" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                            Tipe Produk <span class="text-rose-400">*</span>
-                        </label>
-                        <select id="product_type"
-                                name="product_type"
-                                required
-                                class="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all">
-                            <option value="prepaid" @selected(old('product_type') === 'prepaid')>PREPAID (Prabayar)</option>
-                            <option value="postpaid" @selected(old('product_type') === 'postpaid')>POSTPAID (Pascabayar / Tagihan)</option>
-                        </select>
+                        <x-admin.v2.select
+                            id="product_type"
+                            name="product_type"
+                            label="Tipe Produk *"
+                            :value="(string) old('product_type', 'prepaid')"
+                            :includeBlank="false"
+                            :searchable="false"
+                            :options="[['value' => 'prepaid', 'label' => 'PREPAID (Prabayar)'], ['value' => 'postpaid', 'label' => 'POSTPAID (Pascabayar / Tagihan)']]" />
                     </div>
 
                     {{-- Base Price --}}

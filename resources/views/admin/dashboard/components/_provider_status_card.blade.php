@@ -11,7 +11,7 @@
     </div>
 
     <div class="mt-4 flex-1 space-y-3 overflow-y-auto max-h-80 pr-1">
-        <template x-for="provider in providers" :key="provider.id">
+        <template x-for="provider in (providers || [])" :key="provider.id">
             <div class="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between">
                 <div>
                     <div class="flex items-center gap-2">
@@ -40,7 +40,7 @@
         @if(empty($providers))
             <p class="text-xs text-slate-500 text-center py-6">Belum ada provider terdaftar di database.</p>
         @else
-            <div x-show="providers.length === 0" class="space-y-3">
+            <div x-show="!providers || providers.length === 0" class="space-y-3">
                 @foreach($providers as $p)
                     <div class="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between">
                         <div>

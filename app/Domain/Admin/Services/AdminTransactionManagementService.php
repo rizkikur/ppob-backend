@@ -7,9 +7,12 @@ use App\Domain\Partner\Jobs\DeliverWebhookJob;
 use App\Domain\Partner\Models\WebhookDelivery;
 use App\Domain\Ppob\Services\PpobService;
 use App\Domain\Transaction\Models\Transaction;
+use App\Domain\Transaction\Services\TransactionService;
 use App\Domain\Wallet\Models\WalletMutation;
 use App\Domain\Wallet\Services\WalletService;
+use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -32,9 +35,9 @@ class AdminTransactionManagementService
      *
      * @param  array<string, mixed>  $filters
      */
-    public function buildQuery(array $filters)
+    public function buildQuery(array $filters, bool $exactSearch = false): Builder
     {
-        $query = Transaction::query()
+        return $this->filteredQuery($filters, $exactSearch)
             ->select([
                 'id',
                 'user_id',
@@ -60,19 +63,38 @@ class AdminTransactionManagementService
                 'user.userTier' => fn ($q) => $q->select(['id', 'name', 'label']),
                 'product' => fn ($q) => $q->select(['id', 'category_id', 'provider_id', 'operator_id', 'name', 'sku_code', 'base_price_cents']),
                 'product.provider' => fn ($q) => $q->select(['id', 'name']),
-                'product.category' => fn ($q) => $q->select(['id', 'name', 'slug']),
+                'product.category' => fn ($q) => $q->select(['id', 'name', 'code']),
                 'partner' => fn ($q) => $q->select(['id', 'name', 'code']),
                 'supplier' => fn ($q) => $q->select(['id', 'name']),
                 'originalSupplier' => fn ($q) => $q->select(['id', 'name']),
                 'inquiry' => fn ($q) => $q->select(['id', 'customer_number']),
-            ]);
+            ])->latest('created_at');
+    }
+
+    private function filteredQuery(array $filters, bool $exactSearch): Builder
+    {
+        $query = Transaction::query();
 
         // Search Keyword (ID, customer number, provider ref, idempotency key)
-        if (! empty($filters['q'])) {
+        if ($exactSearch && ! empty($filters['q'])) {
+            $term = trim($filters['q']);
+            $query->where(function (Builder $query) use ($term) {
+                $query->where('customer_number', $term)
+                    ->orWhere('reference_no', $term)
+                    ->orWhere('provider_ref', $term)
+                    ->orWhere('idempotency_key', $term);
+
+                $id = $this->numericTransactionId($term);
+                if ($id !== null) {
+                    $query->orWhere('id', $id);
+                }
+            });
+        } elseif (! empty($filters['q'])) {
             $q = trim($filters['q']);
             $query->where(function ($sub) use ($q) {
                 if (is_numeric($q)) {
                     $sub->orWhere('id', (int) $q);
+                    $sub->orWhere('reference_no', $q);
                     // Jika nomor HP Indonesia (awalan 08 atau 628), utamakan prefix match agar B-Tree index terpakai
                     if (str_starts_with($q, '08') || str_starts_with($q, '628')) {
                         $sub->orWhere('customer_number', 'like', "{$q}%");
@@ -92,6 +114,54 @@ class AdminTransactionManagementService
 
                 $sub->orWhere('provider_ref', 'like', "%{$q}%");
             });
+        }
+
+        // Specific ID Transaksi filter (Stitch V2)
+        if ($exactSearch && isset($filters['tx_id']) && $filters['tx_id'] !== '') {
+            $term = trim($filters['tx_id']);
+            $id = $this->numericTransactionId($term);
+            if ($id !== null) {
+                $query->where('id', $id);
+            } elseif (preg_match('/\ATRX-([0-9]+)\z/', $term, $matches) && ($id = $this->numericTransactionId($matches[1])) !== null) {
+                $query->where(fn (Builder $query) => $query->where('reference_no', $term)
+                    ->orWhere(fn (Builder $query) => $query->whereNull('reference_no')->where('id', $id)));
+            } else {
+                $query->where('reference_no', $term);
+            }
+        } elseif (! empty($filters['tx_id'])) {
+            $txId = trim((string) $filters['tx_id']);
+            $query->where(function ($sub) use ($txId) {
+                if (is_numeric($txId)) {
+                    $sub->orWhere('id', (int) $txId);
+                }
+                $sub->orWhere('reference_no', 'like', "%{$txId}%");
+            });
+        }
+
+        // Specific Customer Number filter (Stitch V2)
+        if ($exactSearch && isset($filters['customer_number']) && $filters['customer_number'] !== '') {
+            $query->where('customer_number', trim($filters['customer_number']));
+        } elseif (! empty($filters['customer_number'])) {
+            $cust = trim((string) $filters['customer_number']);
+            $query->where('customer_number', 'like', "%{$cust}%");
+        }
+
+        // Operator filter (Stitch V2)
+        if (! empty($filters['operator_id'])) {
+            $operatorId = (int) $filters['operator_id'];
+            $query->whereHas('product', fn ($p) => $p->where('operator_id', $operatorId));
+        }
+
+        // SKU Code filter (Stitch V2)
+        if (! empty($filters['sku_code'])) {
+            $sku = trim((string) $filters['sku_code']);
+            $query->whereHas('product', fn ($p) => $p->where('sku_code', $sku));
+        }
+
+        // Denom (Sell Price in Rupiah) filter (Stitch V2)
+        if (! empty($filters['denom'])) {
+            $denomCents = (int) $filters['denom'] * 100;
+            $query->where('sell_price_cents', $denomCents);
         }
 
         // Status Filter
@@ -118,19 +188,32 @@ class AdminTransactionManagementService
             $query->where('partner_id', (int) $filters['partner_id']);
         }
 
-        // Date Range Filter
+        // Date Range Filter (sargable timestamp bounds to preserve created_at index usage)
         if (! empty($filters['date_start']) && ! empty($filters['date_end'])) {
             $start = min($filters['date_start'], $filters['date_end']);
             $end = max($filters['date_start'], $filters['date_end']);
-            $query->whereDate('created_at', '>=', $start)
-                ->whereDate('created_at', '<=', $end);
+            $query->whereBetween('created_at', [
+                Carbon::parse($start)->startOfDay(),
+                Carbon::parse($end)->endOfDay(),
+            ]);
         } elseif (! empty($filters['date_start'])) {
-            $query->whereDate('created_at', '>=', $filters['date_start']);
+            $query->where('created_at', '>=', Carbon::parse($filters['date_start'])->startOfDay());
         } elseif (! empty($filters['date_end'])) {
-            $query->whereDate('created_at', '<=', $filters['date_end']);
+            $query->where('created_at', '<=', Carbon::parse($filters['date_end'])->endOfDay());
         }
 
-        return $query->latest('created_at');
+        return $query;
+    }
+
+    private function numericTransactionId(string $value): ?int
+    {
+        if (! ctype_digit($value)) {
+            return null;
+        }
+
+        $id = filter_var(ltrim($value, '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $id === false ? null : $id;
     }
 
     /**
@@ -143,6 +226,51 @@ class AdminTransactionManagementService
         return $this->buildQuery($filters)->simplePaginate(25)->withQueryString();
     }
 
+    /** @param array<string, mixed> $filters */
+    public function listTransactionsV2(array $filters): Paginator
+    {
+        return $this->filteredQuery($filters, exactSearch: true)
+            ->select([
+                'id', 'reference_no', 'user_id', 'product_id', 'partner_id', 'supplier_id',
+                'customer_number', 'amount_cents', 'sell_price_cents', 'status', 'provider_response', 'created_at',
+            ])
+            ->with([
+                'user:id,name',
+                'product:id,provider_id,name,sku_code',
+                'product.provider:id,name',
+                'partner:id,name',
+                'supplier:id,name',
+            ])
+            ->latest('created_at')
+            ->orderByDesc('id')
+            ->simplePaginate(25)
+            ->withQueryString();
+    }
+
+    /**
+     * Compute aggregate summary totals for active transaction filters (Stitch V2).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{count: int, total_sell_rupiah: int, total_hpp_rupiah: int, total_profit_rupiah: int}
+     */
+    public function getFilteredSummary(array $filters, bool $exactSearch = false): array
+    {
+        $agg = $this->filteredQuery($filters, $exactSearch)
+            ->toBase()
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(sell_price_cents), 0) as total_sell_cents, COALESCE(SUM(amount_cents), 0) as total_hpp_cents')
+            ->first();
+
+        $sellRupiah = (int) round(((int) ($agg->total_sell_cents ?? 0)) / 100);
+        $hppRupiah = (int) round(((int) ($agg->total_hpp_cents ?? 0)) / 100);
+
+        return [
+            'count' => (int) ($agg->total_count ?? 0),
+            'total_sell_rupiah' => $sellRupiah,
+            'total_hpp_rupiah' => $hppRupiah,
+            'total_profit_rupiah' => $sellRupiah - $hppRupiah,
+        ];
+    }
+
     /**
      * Export filtered transactions into streaming CSV.
      *
@@ -152,6 +280,16 @@ class AdminTransactionManagementService
     {
         $filename = 'transaksi-ppob-'.now()->format('Ymd-His').'.csv';
         $query = $this->buildQuery($filters);
+        $limit = (int) config('admin.sync_transaction_export_limit', 5000);
+        $transactionIds = (clone $query)->reorder()->select('id')->limit($limit + 1)->toBase()->pluck('id');
+
+        abort_if(
+            $transactionIds->count() > $limit,
+            422,
+            "Export CSV langsung maksimal {$limit} transaksi. Persempit filter atau gunakan export asinkron di halaman Transaksi Admin V1.",
+        );
+
+        $query->whereIntegerInRaw('id', $transactionIds->all())->orderByDesc('id');
 
         return response()->streamDownload(function () use ($query) {
             $handle = fopen('php://output', 'w');
@@ -271,26 +409,26 @@ class AdminTransactionManagementService
      */
     public function requeryProvider(Transaction $transaction, Admin $admin): array
     {
-        $transaction->loadMissing(['product.provider', 'user']);
+        $transaction->loadMissing(['product.provider', 'supplier', 'user']);
 
         $ref = (string) ($transaction->provider_ref ?? $transaction->id);
-        $result = $this->getPpobService()->checkStatus($transaction->product, $ref);
+        $result = $this->getPpobService()->checkStatus($transaction->product, $ref, $transaction->supplier);
 
         $providerStatus = $result['status'] ?? 'pending';
         $oldStatus = $transaction->status;
 
-        if ($providerStatus === 'success' && $transaction->status !== Transaction::STATUS_SUCCESS) {
-            $transaction->update([
-                'status' => Transaction::STATUS_SUCCESS,
-                'provider_ref' => $result['provider_ref'] ?? $transaction->provider_ref,
-                'provider_response' => $result['raw'] ?? $result,
-            ]);
-        } elseif ($providerStatus === 'failed' && ! in_array($transaction->status, [Transaction::STATUS_FAILED, Transaction::STATUS_REFUNDED], true)) {
-            $transaction->update([
-                'status' => Transaction::STATUS_FAILED,
-                'failure_reason' => $result['message'] ?? 'Provider reported transaction failed',
-                'provider_response' => $result['raw'] ?? $result,
-            ]);
+        if ($oldStatus === Transaction::STATUS_PROCESSING) {
+            $transactions = app(TransactionService::class);
+
+            if ($providerStatus === 'success') {
+                $transaction = $transactions->markSuccess($transaction, $result['provider_ref'] ?? $ref, $result['raw'] ?? $result);
+            } elseif ($providerStatus === 'failed') {
+                $transaction = $transactions->failAndRefund(
+                    $transaction,
+                    $result['message'] ?? 'Provider reported transaction failed',
+                    $result['raw'] ?? $result
+                );
+            }
         }
 
         $this->auditLogService->log(
@@ -336,10 +474,9 @@ class AdminTransactionManagementService
                 ]);
             }
 
-            // Only failed or stuck processing transactions can be refunded
-            if (! in_array($locked->status, [Transaction::STATUS_FAILED, Transaction::STATUS_PROCESSING, Transaction::STATUS_PENDING], true)) {
+            if (! in_array($locked->status, [Transaction::STATUS_FAILED, Transaction::STATUS_PENDING], true)) {
                 throw ValidationException::withMessages([
-                    'refund' => 'Hanya transaksi yang gagal atau processing yang dapat direfund.',
+                    'refund' => 'Refund manual tersedia untuk transaksi gagal atau yang belum dikirim. Jika masih diproses, cek status ke supplier terlebih dahulu.',
                 ]);
             }
 
@@ -388,6 +525,12 @@ class AdminTransactionManagementService
 
             if ($locked->status === $newStatus) {
                 return;
+            }
+
+            if ($locked->status !== Transaction::STATUS_PENDING || $newStatus === Transaction::STATUS_REFUNDED) {
+                throw ValidationException::withMessages([
+                    'status' => 'Perubahan status manual hanya tersedia sebelum pesanan dikirim. Gunakan Cek Status ke Supplier untuk transaksi yang sedang diproses.',
+                ]);
             }
 
             $oldStatus = $locked->status;

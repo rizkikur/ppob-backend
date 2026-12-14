@@ -61,10 +61,17 @@ class PlnDriver implements PpobProviderInterface
             return self::$mockPayResult;
         }
 
+        $sn = '3797-4760-0161-1083-4669';
+
         return [
             'status' => 'success',
             'provider_ref' => 'PLN-PAY-'.time(),
-            'raw' => ['message' => 'Pembayaran PLN berhasil'],
+            'serial_number' => $sn,
+            'raw' => [
+                'message' => 'Pembayaran PLN berhasil',
+                'serial_number' => $sn,
+                'token' => $sn,
+            ],
         ];
     }
 

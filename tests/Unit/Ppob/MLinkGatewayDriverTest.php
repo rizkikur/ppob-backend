@@ -100,6 +100,18 @@ class MLinkGatewayDriverTest extends TestCase
         $this->assertSame('GOPAY NAMA AKUN 000', $result['customer_name']);
     }
 
+    public function test_seeded_ewallet_skus_use_ewallet_inquiry_and_payment(): void
+    {
+        foreach (['DNAP20', 'GOPAY20', 'OVO20', 'SPAY20', 'LINKAJA20'] as $sku) {
+            $result = $this->driver->inquiry('081380312000', $sku);
+            $this->assertSame('GOPAY NAMA AKUN 000', $result['customer_name']);
+
+            $payment = $this->driver->pay('081380312000', $sku, Money::fromRupiah(20000), 'sandbox-'.$sku);
+            $this->assertSame('success', $payment['status']);
+            $this->assertStringContainsString('GOPAY NAMA AKUN 000', $payment['raw']['serial_no']);
+        }
+    }
+
     public function test_inquiry_pulsa_throws_product_type_mismatch(): void
     {
         $this->expectException(BusinessException::class);

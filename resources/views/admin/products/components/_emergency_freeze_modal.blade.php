@@ -21,33 +21,19 @@
             @csrf
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                    <label for="freeze_category_id" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                        Target Kategori
-                    </label>
-                    <select id="freeze_category_id"
-                            name="category_id"
-                            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500">
-                        <option value="">Semua Kategori</option>
-                        @foreach($categories as $cat)
-                            <option value="{{ $cat->id }}">{{ $cat->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
+                <x-admin.v2.select
+                    id="freeze_category_id"
+                    name="category_id"
+                    label="Target Kategori"
+                    placeholder="Semua Kategori"
+                    :options="$categories->map(fn ($cat) => ['value' => (string) $cat->id, 'label' => $cat->name])->values()->all()" />
 
-                <div>
-                    <label for="freeze_provider_id" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                        Target Provider
-                    </label>
-                    <select id="freeze_provider_id"
-                            name="provider_id"
-                            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500">
-                        <option value="">Semua Provider</option>
-                        @foreach($providers as $prov)
-                            <option value="{{ $prov->id }}">{{ $prov->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
+                <x-admin.v2.select
+                    id="freeze_provider_id"
+                    name="provider_id"
+                    label="Target Provider"
+                    placeholder="Semua Provider"
+                    :options="$providers->map(fn ($prov) => ['value' => (string) $prov->id, 'label' => $prov->name])->values()->all()" />
             </div>
 
             <div>

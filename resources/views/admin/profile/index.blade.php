@@ -103,7 +103,7 @@
 
                 <div>
                     @if($admin->hasTwoFactor())
-                        <form method="POST" action="{{ route('admin.profile.2fa.disable') }}" onsubmit="return confirm('Apakah Anda yakin ingin menonaktifkan 2FA?');">
+                        <form method="POST" action="{{ route('admin.profile.2fa.disable') }}" data-admin-confirm="Apakah Anda yakin ingin menonaktifkan 2FA?">
                             @csrf
                             @method('DELETE')
                             <button type="submit"

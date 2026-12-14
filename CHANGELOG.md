@@ -7,6 +7,18 @@ Format mengikuti panduan [Keep a Changelog](https://keepachangelog.com/id/1.0.0/
 
 ## [Unreleased]
 
+### Modul Automation Test Supplier M-Link & Standardized Reference Generator (2026-10-26)
+- **Added**:
+  - **Artisan Command `ppob:test-mlink`**: Command interaktif untuk otomasi pengujian seluruh produk dan nomor uji coba M-Link Gateway (`--live` untuk hit HTTP nyata ke dev server, `--scenario=pulsa|pln|ewallet|balance|catalog` untuk filter pengujian).
+  - **Service `ReferenceGenerator`** (`App\Domain\Shared\Services\ReferenceGenerator`): Generator ID referensi transaksi terpusat yang menjamin panjang string maksimal 20 karakter (`<= 20 char`), zero collision (10.000 transaksi/mikrodetik), serta mendukung mode numerik murni 20 digit untuk SNAP BI / perbankan.
+  - **PHPUnit Feature Test `MLinkScenarioAutomationTest`**: Test suite integrasi mencakup 5 test methods dan 46 assertions untuk validasi seluruh alur Pulsa GSM, PLN Token, E-Wallet, Cek Saldo, dan Webhook Callback.
+  - **PHPUnit Unit Test `ReferenceGeneratorTest`**: 4 unit test methods dengan 3.140 assertions menguji 1.000 request beruntun tanpa duplikasi ID.
+  - **Dokumentasi Teknis `docs/mlink-automation-testing-guide.md`**: Panduan lengkap cara eksekusi command, tabel nomor uji coba QA, spesifikasi format ID, dan tata cara live webhook via Ngrok.
+- **Changed**:
+  - `MLinkGatewayDriver`: Ditambahkan logging HTTP request dan response secara transparan ke `storage/logs/laravel.log`.
+  - `MLinkGatewayDriver`: Ditambahkan metode `ensureValidReqId()` yang terintegrasi dengan `ReferenceGenerator` guna mencegah error batas 20 karakter M-Link Gateway.
+  - `MLinkGatewayDriver`: Fallback otomatis query database provider `Provider::where('code', 'mlink')->first()` jika instance provider bernilai null pada saat eksekusi.
+
 ### Modul 1 — Vendor / Supplier Gateway & Standard Error Mapping (2026-10-15)
 - **Added**:
   - Model `ProviderErrorMapping`, `ProviderProduct`, dan relasi `Provider`.

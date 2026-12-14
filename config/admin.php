@@ -24,4 +24,6 @@ return [
     |
     */
     'domain' => env('ADMIN_DOMAIN', null),
+
+    'sync_transaction_export_limit' => 5000,
 ];

@@ -34,16 +34,13 @@
                 @csrf
                 {{-- Product Select --}}
                 <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Pilih Produk (SKU)</label>
-                    <select name="product_id" x-model="productId" required
-                            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        <option value="">-- Pilih Produk / SKU --</option>
-                        @foreach($availableProducts as $prod)
-                            <option value="{{ $prod->id }}">
-                                {{ $prod->name }} ({{ $prod->sku_code }}) - HPP: Rp {{ number_format($prod->base_price_cents->toCents() / 100, 0, ',', '.') }}
-                            </option>
-                        @endforeach
-                    </select>
+                    <x-admin.v2.select
+                        id="partner_custom_product_id"
+                        name="product_id"
+                        label="Pilih Produk (SKU)"
+                        placeholder="-- Pilih Produk / SKU --"
+                        x-model="productId"
+                        :options="$availableProducts->map(fn ($prod) => ['value' => (string) $prod->id, 'label' => $prod->name.' ('.$prod->sku_code.') - HPP: Rp '.number_format($prod->base_price_cents->toCents() / 100, 0, ',', '.')])->values()->all()" />
                 </div>
 
                 {{-- Sell Price --}}

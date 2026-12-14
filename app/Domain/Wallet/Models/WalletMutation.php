@@ -55,6 +55,8 @@ class WalletMutation extends Model
 
     public const REF_ADJUSTMENT = 'adjustment';
 
+    public const REF_CASHBACK = 'cashback';
+
     // ─── Relasi ───────────────────────────────────────────
 
     public function wallet(): BelongsTo

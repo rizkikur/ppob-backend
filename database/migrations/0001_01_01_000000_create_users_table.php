@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Retain the original migration name for deployed databases.
+     * The domain migration creates the users table separately.
      */
     public function up(): void
     {

@@ -40,18 +40,14 @@
             <form method="POST" action="{{ route('admin.transactions.override', $transaction) }}" class="mt-5 space-y-4" x-data="{ reason: '' }">
                 @csrf
                 <div>
-                    <label for="override_status" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                        Status Baru <span class="text-rose-400">*</span>
-                    </label>
-                    <select id="override_status"
-                            name="status"
-                            required
-                            class="w-full bg-slate-950/80 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition-all">
-                        <option value="success" @selected($transaction->status === 'success')>SUCCESS (Sukses)</option>
-                        <option value="failed" @selected($transaction->status === 'failed')>FAILED (Gagal)</option>
-                        <option value="processing" @selected($transaction->status === 'processing')>PROCESSING (Sedang Diproses)</option>
-                        <option value="pending" @selected($transaction->status === 'pending')>PENDING (Menunggu)</option>
-                    </select>
+                    <x-admin.v2.select
+                        id="override_status"
+                        name="status"
+                        label="Status Baru *"
+                        :value="(string) $transaction->status"
+                        :includeBlank="false"
+                        :searchable="false"
+                        :options="[['value' => 'success', 'label' => 'SUCCESS (Sukses)'], ['value' => 'failed', 'label' => 'FAILED (Gagal)'], ['value' => 'processing', 'label' => 'PROCESSING (Sedang Diproses)'], ['value' => 'pending', 'label' => 'PENDING (Menunggu)']]" />
                 </div>
 
                 <div>

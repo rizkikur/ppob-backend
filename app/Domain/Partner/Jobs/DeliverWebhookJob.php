@@ -4,6 +4,7 @@ namespace App\Domain\Partner\Jobs;
 
 use App\Domain\Partner\Models\WebhookDelivery;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -63,10 +64,9 @@ class DeliverWebhookJob implements ShouldQueue
         ];
 
         $jsonBody = json_encode($payload, JSON_UNESCAPED_SLASHES);
-        $secret = $partner->getCallbackSecretDecrypted() ?: $partner->getSecretDecrypted();
-        $signature = hash_hmac('sha256', $jsonBody, $secret);
-
         try {
+            $secret = $partner->getCallbackSecretDecrypted();
+            $signature = hash_hmac('sha256', $jsonBody, $secret);
             $response = Http::timeout(10)
                 ->withHeaders([
                     'Content-Type' => 'application/json',
@@ -90,6 +90,10 @@ class DeliverWebhookJob implements ShouldQueue
 
             $statusCode = $response->status();
             $responseBody = mb_substr($response->body(), 0, 1000);
+        } catch (DecryptException) {
+            $statusCode = 0;
+            $responseBody = 'Kredensial webhook mitra gagal didekripsi.';
+            Log::error($responseBody, ['partner_id' => $partner->id, 'delivery_id' => $delivery->id]);
         } catch (\Throwable $e) {
             $statusCode = 0;
             $responseBody = $e->getMessage();

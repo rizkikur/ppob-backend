@@ -4,7 +4,6 @@ namespace Tests\Feature\Admin\Transactions;
 
 use App\Domain\Admin\Enums\AdminRole;
 use App\Domain\Admin\Models\Admin;
-use App\Domain\Admin\Models\AdminAuditLog;
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
 use App\Domain\Product\Models\Product;
@@ -22,9 +21,13 @@ class AdminManualRefundTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private User $user;
+
     private Wallet $wallet;
+
     private Product $product;
+
     private Provider $provider;
 
     protected function setUp(): void
@@ -172,6 +175,31 @@ class AdminManualRefundTest extends TestCase
             'target_type' => 'Transaction',
             'target_id' => (string) $transaction->id,
         ]);
+    }
+
+    public function test_processing_transaction_requires_supplier_confirmation_before_refund(): void
+    {
+        $transaction = Transaction::create([
+            'user_id' => $this->user->id,
+            'product_id' => $this->product->id,
+            'customer_number' => '081234567777',
+            'amount_cents' => 5000000,
+            'sell_price_cents' => 5100000,
+            'status' => Transaction::STATUS_PROCESSING,
+            'idempotency_key' => 'idem-ref-processing',
+        ]);
+
+        $this->actingAs($this->admin, 'admin')->withSession(['auth.password_confirmed_at' => time()]);
+        $this->post(route('admin.transactions.refund', $transaction), ['reason' => 'Supplier belum memberikan konfirmasi'])
+            ->assertSessionHasErrors(['refund']);
+
+        $this->post(route('admin.transactions.override', $transaction), [
+            'status' => Transaction::STATUS_FAILED,
+            'reason' => 'Supplier belum memberikan konfirmasi',
+        ])->assertSessionHasErrors(['status']);
+
+        $this->assertSame(Transaction::STATUS_PROCESSING, $transaction->fresh()->status);
+        $this->assertSame(1000000, $this->wallet->fresh()->balance_cents->toCents());
     }
 
     public function test_cannot_refund_already_refunded_transaction(): void

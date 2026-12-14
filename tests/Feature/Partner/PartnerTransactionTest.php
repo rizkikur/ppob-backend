@@ -11,6 +11,7 @@ use App\Domain\Product\Models\Provider;
 use App\Domain\Transaction\Jobs\ProcessTransactionJob;
 use App\Domain\Wallet\Models\Wallet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -148,7 +149,16 @@ class PartnerTransactionTest extends TestCase
     public function test_get_products_applies_custom_partner_pricing_and_fallback(): void
     {
         $headers = $this->partnerHeaders($this->partner, 'GET', '/partner/products');
-        $response = $this->getJson('/partner/products', $headers);
+        DB::enableQueryLog();
+        try {
+            $response = $this->getJson('/partner/products?category=pulsa', $headers);
+            $priceQueries = collect(DB::getQueryLog())
+                ->filter(fn ($query) => str_contains($query['query'], 'partner_product_prices'))->count();
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $this->assertSame(1, $priceQueries);
 
         $response->assertStatus(200)
             ->assertJson(['success' => true]);
@@ -163,6 +173,35 @@ class PartnerTransactionTest extends TestCase
         // Produk 2: Custom partner price dari tabel partner_product_prices (49.500 -> 4.950.000 cents)
         $item2 = collect($data)->firstWhere('sku_code', 'TELKOMSEL50');
         $this->assertEquals(4950000, $item2['price']);
+    }
+
+    public function test_selected_partner_catalog_only_lists_allowed_products_and_rejects_hidden_skus(): void
+    {
+        $this->partner->update(['product_catalog_mode' => 'selected']);
+        $this->partner->catalogProducts()->attach($this->productPrepaid->id);
+
+        $catalogHeaders = $this->partnerHeaders($this->partner, 'GET', '/partner/products');
+        $catalog = $this->getJson('/partner/products', $catalogHeaders);
+
+        $catalog->assertOk()
+            ->assertJsonFragment(['sku_code' => 'TELKOMSEL20'])
+            ->assertJsonMissing(['sku_code' => 'TELKOMSEL50']);
+
+        $payload = [
+            'sku_code' => 'TELKOMSEL50',
+            'customer_number' => '081234567890',
+        ];
+        $transactionHeaders = $this->partnerHeaders(
+            $this->partner,
+            'POST',
+            '/partner/transactions',
+            $payload,
+            'hidden-product-access-test'
+        );
+
+        $this->postJson('/partner/transactions', $payload, $transactionHeaders)
+            ->assertNotFound()
+            ->assertJson(['error_code' => 'PRODUCT_NOT_FOUND']);
     }
 
     public function test_create_transaction_requires_idempotency_key(): void
@@ -265,6 +304,14 @@ class PartnerTransactionTest extends TestCase
                 'success' => false,
                 'error_code' => 'IDEMPOTENCY_CONFLICT',
             ]);
+
+        $payload['customer_number'] = '081234567891';
+        $headers = $this->partnerHeaders($this->partner, 'POST', '/api/v1/partner/transactions', $payload, 'idemp-replay-key-002');
+
+        $this->postJson('/api/v1/partner/transactions', $payload, $headers)->assertConflict()
+            ->assertJsonPath('error_code', 'IDEMPOTENCY_PAYLOAD_MISMATCH')
+            ->assertJsonMissingPath('data');
+        $this->assertDatabaseCount('transactions', 1);
     }
 
     public function test_create_transaction_insufficient_balance_returns_422(): void

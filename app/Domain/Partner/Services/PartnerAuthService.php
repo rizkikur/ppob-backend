@@ -4,8 +4,10 @@ namespace App\Domain\Partner\Services;
 
 use App\Domain\Partner\Models\Partner;
 use App\Domain\Shared\Exceptions\BusinessException;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Service autentikasi partner Open API.
@@ -94,7 +96,13 @@ class PartnerAuthService
         $pathWithoutSlash = ltrim($request->path(), '/');
         $paths = array_unique([$pathWithSlash, $pathWithoutSlash]);
 
-        $secret = $partner->getSecretDecrypted();
+        try {
+            $secret = $partner->getSecretDecrypted();
+        } catch (DecryptException) {
+            Log::error('Kredensial API mitra gagal didekripsi.', ['partner_id' => $partner->id]);
+
+            throw new BusinessException('PARTNER_SIGNATURE_INVALID', 'Signature tidak valid', 401);
+        }
         $cleanSignature = str_starts_with($signature, 'sha256=')
             ? substr($signature, 7)
             : $signature;

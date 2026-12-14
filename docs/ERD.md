@@ -13,13 +13,13 @@ Setiap perubahan skema **harus diperbarui di dokumen ini terlebih dahulu** sebel
 |---------------|---------------------------------------------------------------------------------------------------------|
 | Auth          | `users`, `otp_codes`, `personal_access_tokens`                                                          |
 | Security      | `pin_verification_tokens`                                                                               |
-| Wallet        | `wallets`, `wallet_mutations`, `topup_requests`                                                         |
+| Wallet        | `wallets`, `wallet_mutations`, `topup_requests`, `manual_topup_destinations`                             |
 | Product       | `product_categories`, `providers`, `products`, `product_tier_prices`                                    |
 | Inquiry       | `inquiries`                                                                                             |
 | Transaction   | `transactions` (partitioned), `idempotency_keys`                                                        |
 | PPOB          | `processed_webhook_events`, `product_supplier_routes`, `partner_routing_rules`, `supplier_balances`     |
-| Partner       | `partners`, `partner_logs`, `partner_product_prices`, `webhook_deliveries`                              |
-| Admin         | (pakai `users` dengan `role=admin`, route `/admin/*`)                                                   |
+| Partner       | `partners`, `partner_logs`, `partner_product_prices`, `partner_product_accesses`, `webhook_deliveries`   |
+| Admin         | `api_availability_controls`, (admin memakai tabel khusus `admins`, route `/admin/*`)                      |
 | Monitoring    | `reconciliation_reports`, `reconciliation_discrepancies`                                                |
 | Shared        | `user_tiers`                                                                                            |
 
@@ -134,6 +134,19 @@ CREATE TRIGGER wallet_mutations_immutable
     BEFORE UPDATE OR DELETE ON wallet_mutations
     FOR EACH ROW EXECUTE FUNCTION prevent_wallet_mutations_modification();
 ```
+
+### `manual_topup_destinations`
+| Kolom          | Tipe         | Constraint             | Keterangan                                    |
+|----------------|--------------|------------------------|-----------------------------------------------|
+| id             | bigserial    | PK                     |                                               |
+| bank_name      | varchar(80)  | NOT NULL               | Nama bank tujuan                              |
+| account_number | varchar(32)  | NOT NULL               | Nomor rekening, angka saja                   |
+| account_name   | varchar(120) | NOT NULL               | Nama pemilik rekening                        |
+| is_active      | boolean      | NOT NULL DEFAULT true  | Rekening yang dipakai untuk top-up baru       |
+| created_at     | timestamptz  | NOT NULL               |                                               |
+| updated_at     | timestamptz  | NOT NULL               |                                               |
+
+**Aturan:** Finance V2 menyediakan CRUD untuk daftar rekening. Hanya satu rekening aktif yang dipakai untuk top-up baru. Jika rekening aktif dihapus, rekening tersimpan lain diaktifkan; rekening aktif terakhir tidak dapat dihapus. Snapshot tujuan transfer pada tiket yang sudah dibuat tidak berubah.
 
 ### `topup_requests`
 | Kolom               | Tipe         | Constraint         | Keterangan                                                  |
@@ -397,6 +410,7 @@ CREATE TABLE transactions_2026_11 PARTITION OF transactions
 | response_timeout_ms    | integer      | NOT NULL DEFAULT 5000   | Maks waktu tunggu untuk mode sync (ADR-007)                   |
 | callback_url           | varchar(500) | NULLABLE                | URL untuk notif async setelah transaksi selesai (ADR-007)     |
 | callback_secret        | varchar(255) | NULLABLE                | Secret untuk HMAC signature di callback (ADR-007)             |
+| product_catalog_mode   | varchar(16)  | NOT NULL DEFAULT 'all'  | `all` = semua produk aktif; `selected` = hanya SKU pada allowlist |
 | is_active              | boolean      | NOT NULL DEFAULT true   |                                                               |
 | rate_limit_rpm         | integer      | NOT NULL DEFAULT 60     | Request per menit                                             |
 | created_at             | timestamptz  | NOT NULL                |                                                               |
@@ -428,8 +442,19 @@ CREATE TABLE transactions_2026_11 PARTITION OF transactions
 | created_at       | timestamptz  | NOT NULL                |                                                             |
 | updated_at       | timestamptz  | NOT NULL                |                                                             |
 
-**Unique:** `(partner_id, product_id)`  
+**Unique:** `(partner_id, product_id)`
 **Index:** `partner_id`
+
+### `partner_product_accesses`
+| Kolom      | Tipe      | Constraint                          | Keterangan |
+|------------|-----------|-------------------------------------|------------|
+| id         | bigserial | PK                                  |            |
+| partner_id | bigint    | FK → partners.id, cascade on delete | Mitra      |
+| product_id | bigint    | FK → products.id, cascade on delete | SKU yang diizinkan pada mode `selected` |
+| created_at | timestamptz | NOT NULL                          | Waktu akses diberikan |
+
+**Unique:** `(partner_id, product_id)`
+**Index:** `product_id`
 
 ### `webhook_deliveries`
 | Kolom          | Tipe         | Constraint              | Keterangan                                                  |
@@ -448,6 +473,22 @@ CREATE TABLE transactions_2026_11 PARTITION OF transactions
 | updated_at     | timestamptz  | NOT NULL                |                                                             |
 
 **Index:** `(status, next_retry_at)`, `(partner_id, transaction_id)`
+
+---
+
+## Domain: Admin & System
+
+### `api_availability_controls`
+| Kolom                | Tipe         | Constraint             | Keterangan                                                  |
+|----------------------|--------------|------------------------|-------------------------------------------------------------|
+| id                   | bigserial    | PK                     |                                                             |
+| key                  | varchar(80)  | NOT NULL, UNIQUE       | Kunci sakelar dari registry API, mis. `app.transactions`    |
+| is_enabled           | boolean      | NOT NULL DEFAULT true  | `false` menolak request baru dengan HTTP 503                |
+| changed_by_admin_id  | bigint       | NULLABLE               | Admin terakhir yang mengubah status                         |
+| created_at           | timestamptz  | NOT NULL               |                                                             |
+| updated_at           | timestamptz  | NOT NULL               |                                                             |
+
+**Aturan:** Kontrol yang belum tersimpan dianggap aktif. Sakelar aplikasi, partner, endpoint, dan webhook dipisah. Perubahan masuk audit log; kontrol tidak membatalkan transaksi yang sudah diterima maupun queue/worker.
 
 ---
 
@@ -504,6 +545,7 @@ user_tiers ──< users >── wallets ──< wallet_mutations
                  ├──< partners (user_id) ──< partner_logs
                  │         │             ──< partner_routing_rules >── providers (preferred)
                  │         │             ──< partner_product_prices >── products
+                 │         │             ──< partner_product_accesses >── products
                  │         │             ──< webhook_deliveries
                  │         │
                  │         └──< transactions >── inquiries

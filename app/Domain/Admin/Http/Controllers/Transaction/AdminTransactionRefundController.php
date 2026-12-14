@@ -2,6 +2,7 @@
 
 namespace App\Domain\Admin\Http\Controllers\Transaction;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Http\Requests\ManualRefundRequest;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Services\AdminTransactionManagementService;
@@ -12,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class AdminTransactionRefundController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminTransactionManagementService $transactionService
     ) {}
@@ -32,15 +35,15 @@ class AdminTransactionRefundController extends Controller
             );
 
             return redirect()
-                ->route('admin.transactions.show', $transaction)
+                ->route($this->adminRoute('admin.transactions.show'), $transaction)
                 ->with('success', "Manual refund untuk transaksi #{$transaction->id} berhasil dikreditkan ke dompet user.");
         } catch (ValidationException $e) {
             return redirect()
-                ->route('admin.transactions.show', $transaction)
+                ->route($this->adminRoute('admin.transactions.show'), $transaction)
                 ->withErrors($e->errors());
         } catch (\Throwable $e) {
             return redirect()
-                ->route('admin.transactions.show', $transaction)
+                ->route($this->adminRoute('admin.transactions.show'), $transaction)
                 ->with('error', "Gagal memproses refund: {$e->getMessage()}");
         }
     }

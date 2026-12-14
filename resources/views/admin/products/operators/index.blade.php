@@ -144,30 +144,42 @@
         </div>
 
         {{-- Filter & Search Form --}}
-        <div class="bg-slate-900/60 backdrop-blur-md rounded-2xl border border-slate-800 p-4">
-            <form method="GET" action="{{ route('admin.operators.index') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama atau kode operator..."
-                           class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+        <div class="relative z-20 bg-slate-900/60 backdrop-blur-md rounded-2xl border border-slate-800 p-4 sm:p-5">
+            <form method="GET" action="{{ route('admin.operators.index') }}" class="flex flex-col sm:flex-row sm:items-end gap-3.5">
+                <div class="w-full flex-1 sm:min-w-[220px]">
+                    <label for="op_filter_search" class="block font-label text-label-sm text-on-surface-variant mb-1">Cari Operator / Kode</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-on-surface-variant">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        </span>
+                        <input id="op_filter_search"
+                               type="text"
+                               name="search"
+                               value="{{ request('search') }}"
+                               placeholder="Cari nama atau kode operator..."
+                               class="w-full min-h-10 bg-surface border border-outline rounded-xl pl-9 pr-3.5 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors">
+                    </div>
                 </div>
 
-                <div>
-                    <select name="category_id" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        <option value="">-- Semua Kategori --</option>
-                        @foreach($categories as $cat)
-                            <option value="{{ $cat->id }}" {{ request('category_id') == $cat->id ? 'selected' : '' }}>
-                                {{ $cat->name }}
-                            </option>
-                        @endforeach
-                    </select>
+                <div class="w-full sm:w-64 shrink-0">
+                    <x-admin.v2.select
+                        id="op_filter_category"
+                        name="category_id"
+                        label="Kategori"
+                        placeholder="Semua Kategori"
+                        :value="(string) request('category_id', '')"
+                        :options="$categories->map(fn ($cat) => ['value' => (string) $cat->id, 'label' => $cat->name])->values()->all()" />
                 </div>
 
-                <div class="flex items-center gap-2">
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold border border-slate-700 transition-all flex-1">
-                        Filter
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="submit"
+                            class="min-h-10 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-sm shadow-indigo-600/20 transition-colors inline-flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                        <span>Filter</span>
                     </button>
                     @if(request()->anyFilled(['search', 'category_id']))
-                        <a href="{{ route('admin.operators.index') }}" class="px-3 py-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 text-xs font-semibold border border-rose-500/20">
+                        <a href="{{ route('admin.operators.index') }}"
+                           class="min-h-10 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-sm font-medium border border-slate-700 transition-colors inline-flex items-center justify-center">
                             Reset
                         </a>
                     @endif
@@ -248,7 +260,7 @@
                                         </button>
 
                                         <form action="{{ route('admin.operators.destroy', $op) }}" method="POST"
-                                              onsubmit="return confirm('Hapus operator {{ addslashes($op->name) }}? Produk yang terhubung akan tetap ada.')" class="inline">
+                                              data-admin-confirm="Hapus operator {{ $op->name }}? Produk yang terhubung akan tetap ada." class="inline">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 transition-all">
@@ -305,13 +317,12 @@
 
                         <div class="grid grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-semibold text-slate-300 mb-1">Kategori Produk</label>
-                                <select name="category_id" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
-                                    <option value="">-- Pilih Kategori --</option>
-                                    @foreach($categories as $cat)
-                                        <option value="{{ $cat->id }}">{{ $cat->name }}</option>
-                                    @endforeach
-                                </select>
+                                <x-admin.v2.select
+                                    id="op_add_category"
+                                    name="category_id"
+                                    label="Kategori Produk"
+                                    placeholder="-- Pilih Kategori --"
+                                    :options="$categories->map(fn ($cat) => ['value' => (string) $cat->id, 'label' => $cat->name])->values()->all()" />
                             </div>
 
                             <div>
@@ -380,13 +391,13 @@
 
                         <div class="grid grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-semibold text-slate-300 mb-1">Kategori Produk</label>
-                                <select name="category_id" x-model="editOperator.category_id" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
-                                    <option value="">-- Pilih Kategori --</option>
-                                    @foreach($categories as $cat)
-                                        <option value="{{ $cat->id }}">{{ $cat->name }}</option>
-                                    @endforeach
-                                </select>
+                                <x-admin.v2.select
+                                    id="op_edit_category"
+                                    name="category_id"
+                                    label="Kategori Produk"
+                                    placeholder="-- Pilih Kategori --"
+                                    x-model="editOperator.category_id"
+                                    :options="$categories->map(fn ($cat) => ['value' => (string) $cat->id, 'label' => $cat->name])->values()->all()" />
                             </div>
 
                             <div>

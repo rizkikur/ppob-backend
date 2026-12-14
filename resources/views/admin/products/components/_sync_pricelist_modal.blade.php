@@ -21,18 +21,12 @@
             @csrf
 
             <div>
-                <label for="sync_provider_id" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                    Pilih Provider Upstream <span class="text-rose-400">*</span>
-                </label>
-                <select id="sync_provider_id"
-                        name="provider_id"
-                        required
-                        class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/50">
-                    <option value="">-- Pilih Provider --</option>
-                    @foreach($providers as $prov)
-                        <option value="{{ $prov->id }}">{{ $prov->name }} (Driver: {{ $prov->driver ?? $prov->code }})</option>
-                    @endforeach
-                </select>
+                <x-admin.v2.select
+                    id="sync_provider_id"
+                    name="provider_id"
+                    label="Pilih Provider Upstream *"
+                    placeholder="-- Pilih Provider --"
+                    :options="$providers->map(fn ($prov) => ['value' => (string) $prov->id, 'label' => $prov->name.' (Driver: '.($prov->driver ?? $prov->code).')'])->values()->all()" />
             </div>
 
             <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-slate-300 space-y-2">

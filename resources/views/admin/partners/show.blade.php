@@ -33,7 +33,7 @@
             </a>
 
             <form action="{{ route('admin.partners.toggle', $partner) }}" method="POST" class="inline"
-                  onsubmit="return confirm('Apakah Anda yakin ingin {{ $partner->is_active ? 'menangguhkan (suspend)' : 'mengaktifkan kembali' }} mitra {{ $partner->name }}?');">
+                  data-admin-confirm="Apakah Anda yakin ingin {{ $partner->is_active ? 'menangguhkan (suspend)' : 'mengaktifkan kembali' }} mitra {{ $partner->name }}?">
                 @csrf
                 <button type="submit"
                         class="px-3.5 py-2 {{ $partner->is_active ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' }} font-semibold text-xs rounded-xl transition-all flex items-center gap-1.5">

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Admin\Http\Controllers\Profile;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Http\Requests\UpdateProfileRequest;
 use App\Domain\Admin\Http\Requests\VerifyTwoFactorRequest;
 use App\Domain\Admin\Models\Admin;
@@ -16,6 +17,8 @@ use Illuminate\View\View;
 
 class AdminProfileController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminTwoFactorService $twoFactorService,
         protected AdminAuditLogService $auditLogService
@@ -29,7 +32,7 @@ class AdminProfileController extends Controller
         /** @var Admin $admin */
         $admin = Auth::guard('admin')->user();
 
-        return view('admin.profile.index', [
+        return view($this->adminView('admin.profile.index'), [
             'admin' => $admin,
         ]);
     }

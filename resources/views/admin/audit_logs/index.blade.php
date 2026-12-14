@@ -3,7 +3,38 @@
 @section('title', 'Audit Trail & Log Aktivitas Admin')
 
 @section('content')
-<div class="space-y-6" x-data="auditLogViewer()">
+<script nonce="{{ $csp_nonce ?? '' }}">
+    window.auditLogViewer = function auditLogViewer() {
+        return {
+            modalOpen: false,
+            currentLog: null,
+            copied: false,
+            showDetail(log) {
+                this.currentLog = log;
+                this.modalOpen = true;
+                this.copied = false;
+            },
+            copyPayload() {
+                const text = JSON.stringify(this.currentLog?.changes ?? {}, null, 2);
+                navigator.clipboard.writeText(text);
+                this.copied = true;
+                setTimeout(() => this.copied = false, 2000);
+            },
+            formatDate(dateStr) {
+                if (!dateStr) return '—';
+                const d = new Date(dateStr);
+                return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'medium' });
+            }
+        };
+    };
+
+    if (window.Alpine) {
+        try {
+            window.Alpine.data('auditLogViewer', window.auditLogViewer);
+        } catch (e) {}
+    }
+</script>
+<div class="space-y-6" x-data="{ ...auditLogViewer(), ...v1AsyncExport('{{ route('admin.exports.async', 'audit_logs') }}') }">
     {{-- Header Section --}}
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -19,6 +50,13 @@
         </div>
 
         <div class="flex items-center gap-2">
+            <button type="button"
+                    @click="startAsyncExport()"
+                    :disabled="isExporting"
+                    class="px-3 py-1.5 bg-emerald-600/10 hover:bg-emerald-600/20 disabled:opacity-60 text-emerald-400 border border-emerald-500/30 font-semibold text-xs rounded-xl transition-all flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span x-text="isExporting ? 'Memproses...' : 'Ekspor CSV'">Ekspor CSV</span>
+            </button>
             <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs font-medium text-slate-300">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                 Immutable Append-Only
@@ -26,82 +64,83 @@
         </div>
     </div>
 
+    @include('admin.components._async_export_banner')
+
     {{-- Filter Panel --}}
-    <div class="rounded-2xl bg-slate-900/60 border border-slate-800 p-5 backdrop-blur-sm">
-        <form method="GET" action="{{ route('admin.audit_logs.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-            {{-- Search Keyword --}}
-            <div class="lg:col-span-2">
-                <label class="block text-xs font-medium text-slate-400 mb-1">Cari Keyword</label>
-                <div class="relative">
-                    <input type="text" name="search" value="{{ request('search') }}"
-                           placeholder="Alasan, ID target, IP..."
-                           class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 pl-9 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors">
-                    <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+    <div class="relative z-20 rounded-2xl bg-slate-900/60 border border-slate-800 p-4 sm:p-5 backdrop-blur-sm">
+        <form x-ref="filterForm" method="GET" action="{{ route('admin.audit_logs.index') }}" class="space-y-4">
+            {{-- Row 1: Keyword & Dropdown Filters (4 Equal Columns) --}}
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
+                {{-- Search Keyword --}}
+                <div class="min-w-0 flex flex-col gap-gutter-xs">
+                    <label for="audit_search" class="font-label text-label-sm text-on-surface-variant">Cari Keyword</label>
+                    <div class="relative">
+                        <input id="audit_search" type="text" name="search" value="{{ request('search') }}"
+                               placeholder="Alasan, ID target, IP..."
+                               class="w-full min-h-10 bg-surface border border-outline rounded-xl pl-9 pr-3.5 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors">
+                        <svg class="w-4 h-4 text-on-surface-variant absolute left-3 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+                </div>
+
+                {{-- Admin Filter --}}
+                <div class="min-w-0">
+                    <x-admin.v2.select
+                        id="audit_admin_id"
+                        name="admin_id"
+                        label="Administrator"
+                        placeholder="Semua Admin"
+                        :value="(string) request('admin_id', '')"
+                        :options="$admins->map(fn ($adm) => ['value' => (string) $adm->id, 'label' => $adm->name.' ('.($adm->role->value ?? $adm->role).')'])->values()->all()" />
+                </div>
+
+                {{-- Action Filter --}}
+                <div class="min-w-0">
+                    <x-admin.v2.select
+                        id="audit_action"
+                        name="action"
+                        label="Aksi"
+                        placeholder="Semua Aksi"
+                        :value="(string) request('action', '')"
+                        :options="collect($distinctActions)->map(fn ($act) => ['value' => (string) $act, 'label' => (string) $act])->values()->all()" />
+                </div>
+
+                {{-- Target Type Filter --}}
+                <div class="min-w-0">
+                    <x-admin.v2.select
+                        id="audit_target_type"
+                        name="target_type"
+                        label="Tipe Target"
+                        placeholder="Semua Target"
+                        :value="(string) request('target_type', '')"
+                        :options="collect($distinctTargets)->map(fn ($tgt) => ['value' => (string) $tgt, 'label' => (string) $tgt])->values()->all()" />
                 </div>
             </div>
 
-            {{-- Admin Filter --}}
-            <div>
-                <label class="block text-xs font-medium text-slate-400 mb-1">Administrator</label>
-                <select name="admin_id" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
-                    <option value="">Semua Admin</option>
-                    @foreach($admins as $adm)
-                        <option value="{{ $adm->id }}" {{ request('admin_id') == $adm->id ? 'selected' : '' }}>
-                            {{ $adm->name }} ({{ $adm->role->value ?? $adm->role }})
-                        </option>
-                    @endforeach
-                </select>
-            </div>
+            {{-- Row 2: Date Range & Action Buttons --}}
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3.5 pt-3 border-t border-slate-800/80">
+                <div class="w-full sm:w-80">
+                    <x-admin.v2.date-range
+                        label="Rentang Tanggal"
+                        startName="date_from"
+                        endName="date_to"
+                        :startDate="(string) request('date_from', '')"
+                        :endDate="(string) request('date_to', '')"
+                        :maxDays="365" />
+                </div>
 
-            {{-- Action Filter --}}
-            <div>
-                <label class="block text-xs font-medium text-slate-400 mb-1">Aksi</label>
-                <select name="action" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
-                    <option value="">Semua Aksi</option>
-                    @foreach($distinctActions as $act)
-                        <option value="{{ $act }}" {{ request('action') == $act ? 'selected' : '' }}>
-                            {{ $act }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-
-            {{-- Target Type Filter --}}
-            <div>
-                <label class="block text-xs font-medium text-slate-400 mb-1">Tipe Target</label>
-                <select name="target_type" class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
-                    <option value="">Semua Target</option>
-                    @foreach($distinctTargets as $tgt)
-                        <option value="{{ $tgt }}" {{ request('target_type') == $tgt ? 'selected' : '' }}>
-                            {{ $tgt }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-
-            {{-- Date Range (From/To) & Action Buttons --}}
-            <div class="flex items-end gap-2 lg:col-span-1">
-                <button type="submit" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm py-2 px-3 rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm shadow-indigo-600/30">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
-                    <span>Filter</span>
-                </button>
-                @if(request()->hasAny(['search', 'admin_id', 'action', 'target_type', 'date_from', 'date_to']))
-                    <a href="{{ route('admin.audit_logs.index') }}" title="Reset Filter" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                    </a>
-                @endif
-            </div>
-
-            {{-- Date Filters Row --}}
-            <div class="lg:col-span-3">
-                <label class="block text-xs font-medium text-slate-400 mb-1">Rentang Tanggal (Dari)</label>
-                <input type="date" name="date_from" value="{{ request('date_from') }}"
-                       class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
-            </div>
-            <div class="lg:col-span-3">
-                <label class="block text-xs font-medium text-slate-400 mb-1">Rentang Tanggal (Sampai)</label>
-                <input type="date" name="date_to" value="{{ request('date_to') }}"
-                       class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                <div class="flex items-center gap-2.5 shrink-0">
+                    @if(request()->hasAny(['search', 'admin_id', 'action', 'target_type', 'date_from', 'date_to']))
+                        <a href="{{ route('admin.audit_logs.index') }}"
+                           class="min-h-10 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-sm font-medium inline-flex items-center justify-center transition-colors">
+                            Reset Filter
+                        </a>
+                    @endif
+                    <button type="submit"
+                            class="flex-1 sm:flex-initial min-h-10 px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 shadow-sm shadow-indigo-600/30">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                        <span>Terapkan Filter</span>
+                    </button>
+                </div>
             </div>
         </form>
     </div>
@@ -324,29 +363,5 @@
     </div>
 </div>
 
-<script>
-    function auditLogViewer() {
-        return {
-            modalOpen: false,
-            currentLog: null,
-            copied: false,
-            showDetail(log) {
-                this.currentLog = log;
-                this.modalOpen = true;
-                this.copied = false;
-            },
-            copyPayload() {
-                const text = JSON.stringify(this.currentLog?.changes ?? {}, null, 2);
-                navigator.clipboard.writeText(text);
-                this.copied = true;
-                setTimeout(() => this.copied = false, 2000);
-            },
-            formatDate(dateStr) {
-                if (!dateStr) return '—';
-                const d = new Date(dateStr);
-                return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'medium' });
-            }
-        }
-    }
-</script>
+
 @endsection

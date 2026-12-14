@@ -34,7 +34,8 @@
         </div>
 
         <div class="bg-slate-800/80 backdrop-blur-md rounded-2xl border border-slate-700/60 shadow-xl overflow-hidden">
-            <table class="w-full text-left border-collapse text-xs">
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[680px] text-left border-collapse text-xs">
                 <thead>
                     <tr class="border-b border-slate-700/60 bg-slate-900/40 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                         <th class="py-3.5 px-4">Urutan</th>
@@ -65,7 +66,7 @@
                                         Edit
                                     </button>
                                     @if($cat->products_count === 0)
-                                        <form method="POST" action="{{ route('admin.categories.destroy', $cat) }}" onsubmit="return confirm('Hapus kategori ini?')">
+                                        <form method="POST" action="{{ route('admin.categories.destroy', $cat) }}" data-admin-confirm="Hapus kategori ini?">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-500/30 text-xs">Hapus</button>
@@ -81,6 +82,7 @@
                     @endforelse
                 </tbody>
             </table>
+            </div>
         </div>
 
         {{-- Modal Tambah Kategori --}}

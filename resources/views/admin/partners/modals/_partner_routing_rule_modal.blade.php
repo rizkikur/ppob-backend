@@ -43,29 +43,23 @@
 
                 {{-- Kategori --}}
                 <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                        Kategori Produk
-                    </label>
-                    <select name="category_code" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        <option value="">Semua Kategori (Global)</option>
-                        @foreach($categories as $cat)
-                            <option value="{{ $cat->code }}">{{ $cat->name }} ({{ strtoupper($cat->code) }})</option>
-                        @endforeach
-                    </select>
+                    <x-admin.v2.select
+                        id="rule_category_code"
+                        name="category_code"
+                        label="Kategori Produk"
+                        placeholder="Semua Kategori (Global)"
+                        :options="$categories->map(fn ($cat) => ['value' => (string) $cat->code, 'label' => $cat->name.' ('.strtoupper($cat->code).')'])->values()->all()" />
                     <p class="text-[11px] text-slate-500 mt-1">Pilih kategori spesifik atau biarkan global untuk mencakup seluruh kategori.</p>
                 </div>
 
                 {{-- Preferred Provider --}}
                 <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                        Preferred Supplier (Supplier Utama)
-                    </label>
-                    <select name="preferred_provider_id" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        <option value="">Otomatis (Sesuai Prioritas Tertinggi Produk)</option>
-                        @foreach($providers as $prov)
-                            <option value="{{ $prov->id }}">{{ $prov->name }} ({{ strtoupper($prov->code) }})</option>
-                        @endforeach
-                    </select>
+                    <x-admin.v2.select
+                        id="rule_preferred_provider_id"
+                        name="preferred_provider_id"
+                        label="Preferred Supplier (Supplier Utama)"
+                        placeholder="Otomatis (Sesuai Prioritas Tertinggi Produk)"
+                        :options="$providers->map(fn ($prov) => ['value' => (string) $prov->id, 'label' => $prov->name.' ('.strtoupper($prov->code).')'])->values()->all()" />
                 </div>
 
                 {{-- Allow Failover Toggle --}}
@@ -80,14 +74,14 @@
 
                 {{-- Failover Policy --}}
                 <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                        Kebijakan Cakupan Failover
-                    </label>
-                    <select name="failover_policy" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        <option value="none">none (Jangan failover sama sekali)</option>
-                        <option value="same_category" selected>same_category (Hanya cadangan kategori sejenis)</option>
-                        <option value="any">any (Bebas pilih supplier aktif apa saja)</option>
-                    </select>
+                    <x-admin.v2.select
+                        id="rule_failover_policy"
+                        name="failover_policy"
+                        label="Kebijakan Cakupan Failover"
+                        value="same_category"
+                        :includeBlank="false"
+                        :searchable="false"
+                        :options="[['value' => 'none', 'label' => 'none (Jangan failover sama sekali)'], ['value' => 'same_category', 'label' => 'same_category (Hanya cadangan kategori sejenis)'], ['value' => 'any', 'label' => 'any (Bebas pilih supplier aktif apa saja)']]" />
                 </div>
 
                 <div class="mt-6 flex items-center justify-end gap-3 pt-4 border-t border-slate-800">

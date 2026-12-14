@@ -99,11 +99,13 @@
                         <p class="text-xs text-slate-400">Snapshot state data sebelum/sesudah atau parameter aksi</p>
                     </div>
 
-                    <button type="button"
-                            onclick="navigator.clipboard.writeText(document.getElementById('json-content').innerText); alert('Payload berhasil disalin ke clipboard!');"
-                            class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors border border-slate-700">
-                        Salin JSON
-                    </button>
+                    <div x-data="{ copied: false }">
+                        <button type="button"
+                                @click="navigator.clipboard.writeText(document.getElementById('json-content').innerText); copied = true; setTimeout(() => copied = false, 2000)"
+                                class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors border border-slate-700">
+                            <span x-text="copied ? '✓ Berhasil Disalin!' : 'Salin JSON'">Salin JSON</span>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="relative">

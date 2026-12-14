@@ -218,13 +218,18 @@
                 this.selectedPreviewSkus = [];
             },
 
-            async submitImportSelected() {
+            submitImportSelected() {
                 if (this.selectedPreviewSkus.length === 0) return;
                 const count = this.selectedPreviewSkus.length;
-                if (!confirm(`Import ${count} produk terpilih ke sistem? Produk baru akan ditambahkan dan produk terdaftar akan diperbarui harga & statusnya.`)) {
-                    return;
-                }
+                window.adminConfirm({
+                    title: 'Import Produk Upstream',
+                    message: `Import ${count} produk terpilih ke sistem? Produk baru akan ditambahkan dan produk terdaftar akan diperbarui harga & statusnya.`,
+                    confirmLabel: 'Ya, Import',
+                    onConfirm: () => this.executeImportSelected(),
+                });
+            },
 
+            async executeImportSelected() {
                 this.previewImporting = true;
                 try {
                     const res = await fetch(@json(route('admin.providers.products.import_selected', $provider)), {
@@ -243,10 +248,10 @@
                     if (!res.ok || !data.success) {
                         throw new Error(data.message || 'Gagal mengimpor produk.');
                     }
-                    alert(data.message || 'Berhasil mengimpor produk terpilih.');
+                    window.adminToast(data.message || 'Berhasil mengimpor produk terpilih.', 'success');
                     window.location.href = @json(route('admin.providers.show', [$provider, 'tab' => 'products']));
                 } catch (err) {
-                    alert('Gagal: ' + (err.message || 'Terjadi kesalahan sistem.'));
+                    window.adminToast('Gagal: ' + (err.message || 'Terjadi kesalahan sistem.'), 'error');
                     this.previewImporting = false;
                 }
             }
@@ -620,7 +625,7 @@
                     {{-- Left Controls: Search, Category, Sort & Reset --}}
                     <div class="flex flex-wrap items-center gap-2.5 flex-1">
                         {{-- Search Input --}}
-                        <div class="relative flex-1 min-w-[220px] max-w-sm">
+                        <div class="relative w-full flex-1 sm:min-w-[220px] max-w-sm">
                             <input type="text" x-model="searchProduct" placeholder="Cari SKU upstream, nama produk..."
                                    class="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all">
                             <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -628,24 +633,30 @@
                         </div>
 
                         {{-- Kategori Filter --}}
-                        <select x-model="filterCategory" class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
-                            <option value="">Semua Kategori</option>
-                            @php
-                                $existingCategories = $provider->upstreamProducts->pluck('category_name')->filter(fn($c) => $c && $c !== '-')->unique()->sort();
-                            @endphp
-                            @foreach($existingCategories as $cat)
-                                <option value="{{ $cat }}">{{ $cat }}</option>
-                            @endforeach
-                        </select>
+                        @php
+                            $existingCategories = $provider->upstreamProducts->pluck('category_name')->filter(fn($c) => $c && $c !== '-')->unique()->sort();
+                        @endphp
+                        <div class="w-full sm:w-44">
+                            <x-admin.v2.select
+                                id="prov_filter_category"
+                                name="filterCategory"
+                                size="sm"
+                                placeholder="Semua Kategori"
+                                x-model="filterCategory"
+                                :options="$existingCategories->map(fn ($cat) => ['value' => (string) $cat, 'label' => (string) $cat])->values()->all()" />
+                        </div>
 
                         {{-- Urutan (Sorting) --}}
-                        <select x-model="sortProduct" class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
-                            <option value="name_asc">Nama (A &rarr; Z)</option>
-                            <option value="name_desc">Nama (Z &rarr; A)</option>
-                            <option value="sku_asc">SKU (A &rarr; Z)</option>
-                            <option value="cost_asc">HPP Termurah</option>
-                            <option value="cost_desc">HPP Termahal</option>
-                        </select>
+                        <div class="w-full sm:w-40">
+                            <x-admin.v2.select
+                                id="prov_sort_product"
+                                name="sortProduct"
+                                size="sm"
+                                x-model="sortProduct"
+                                :includeBlank="false"
+                                :searchable="false"
+                                :options="[['value' => 'name_asc', 'label' => 'Nama (A → Z)'], ['value' => 'name_desc', 'label' => 'Nama (Z → A)'], ['value' => 'sku_asc', 'label' => 'SKU (A → Z)'], ['value' => 'cost_asc', 'label' => 'HPP Termurah'], ['value' => 'cost_desc', 'label' => 'HPP Termahal']]" />
+                        </div>
 
                         {{-- Reset Filter Button --}}
                         <button type="button" x-show="hasActiveFilters" x-cloak @click="resetFilters()"
@@ -773,7 +784,7 @@
                                                 <span>SKU</span>
                                             </a>
                                             <form :action="p.delete_url" method="POST"
-                                                  onsubmit="return confirm('Hapus produk upstream ini?')" class="inline">
+                                                  data-admin-confirm="Hapus produk upstream ini?" class="inline">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" title="Hapus Produk Upstream"
@@ -888,7 +899,7 @@
                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                         </button>
                                         <form action="{{ route('admin.providers.error_mappings.destroy', ['provider' => $provider, 'mapping' => $em]) }}" method="POST"
-                                              onsubmit="return confirm('Hapus pemetaan error code [{{ $em->upstream_code }}]?')" class="inline">
+                                              data-admin-confirm="Hapus pemetaan error code [{{ $em->upstream_code }}]?" class="inline">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 transition-all" title="Hapus Mapping">
@@ -1047,13 +1058,13 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-300 mb-1">Kode Standar Error Internal <span class="text-rose-400">*</span></label>
-                            <select name="internal_code" required
-                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                                @foreach($standardErrors as $code => $def)
-                                    <option value="{{ $code }}">[RC {{ $def['rc'] ?? '--' }}] {{ $code }} &bull; {{ $def['label'] }}</option>
-                                @endforeach
-                            </select>
+                            <x-admin.v2.select
+                                id="prov_add_internal_code"
+                                name="internal_code"
+                                label="Kode Standar Error Internal *"
+                                :value="(string) array_key_first($standardErrors)"
+                                :includeBlank="false"
+                                :options="collect($standardErrors)->map(fn ($def, $code) => ['value' => (string) $code, 'label' => '[RC '.($def['rc'] ?? '--').'] '.$code.' • '.$def['label']])->values()->all()" />
                         </div>
 
                         <div>
@@ -1102,13 +1113,13 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-300 mb-1">Kode Standar Error Internal <span class="text-rose-400">*</span></label>
-                            <select name="internal_code" x-model="editingError.internal_code" required
-                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                                @foreach($standardErrors as $code => $def)
-                                    <option value="{{ $code }}">[RC {{ $def['rc'] ?? '--' }}] {{ $code }} &bull; {{ $def['label'] }}</option>
-                                @endforeach
-                            </select>
+                            <x-admin.v2.select
+                                id="prov_edit_internal_code"
+                                name="internal_code"
+                                label="Kode Standar Error Internal *"
+                                x-model="editingError.internal_code"
+                                :includeBlank="false"
+                                :options="collect($standardErrors)->map(fn ($def, $code) => ['value' => (string) $code, 'label' => '[RC '.($def['rc'] ?? '--').'] '.$code.' • '.$def['label']])->values()->all()" />
                         </div>
 
                         <div>
@@ -1175,11 +1186,14 @@
                                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-indigo-500">
                             </div>
                             <div>
-                                <label class="block text-xs font-semibold text-slate-300 mb-1">Status Operasional</label>
-                                <select name="status" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
-                                    <option value="active">Active (Open)</option>
-                                    <option value="inactive">Inactive (Close)</option>
-                                </select>
+                                <x-admin.v2.select
+                                    id="prov_add_product_status"
+                                    name="status"
+                                    label="Status Operasional"
+                                    value="active"
+                                    :includeBlank="false"
+                                    :searchable="false"
+                                    :options="[['value' => 'active', 'label' => 'Active (Open)'], ['value' => 'inactive', 'label' => 'Inactive (Close)']]" />
                             </div>
                         </div>
 
@@ -1256,11 +1270,14 @@
                                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-indigo-500">
                             </div>
                             <div>
-                                <label class="block text-xs font-semibold text-slate-300 mb-1">Status Operasional</label>
-                                <select name="status" x-model="editingProduct.status" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
-                                    <option value="active">Active (Open)</option>
-                                    <option value="inactive">Inactive (Close)</option>
-                                </select>
+                                <x-admin.v2.select
+                                    id="prov_edit_product_status"
+                                    name="status"
+                                    label="Status Operasional"
+                                    x-model="editingProduct.status"
+                                    :includeBlank="false"
+                                    :searchable="false"
+                                    :options="[['value' => 'active', 'label' => 'Active (Open)'], ['value' => 'inactive', 'label' => 'Inactive (Close)']]" />
                             </div>
                         </div>
 
@@ -1394,7 +1411,7 @@
                     <div x-show="!previewLoading && !previewError" class="px-5 sm:px-6 py-3 border-b border-slate-800 flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-slate-900/80">
                         <div class="flex flex-wrap items-center gap-2.5 flex-1">
                             {{-- Search --}}
-                            <div class="relative flex-1 min-w-[200px] max-w-xs">
+                            <div class="relative w-full flex-1 sm:min-w-[200px] max-w-xs">
                                 <input type="text" x-model="previewSearch" placeholder="Cari SKU, nama, operator..."
                                        class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
                                 <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -1428,12 +1445,16 @@
                             </div>
 
                             {{-- Status Filter --}}
-                            <select x-model="previewStatusFilter" class="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                                <option value="">Semua Status</option>
-                                <option value="open">Hanya OPEN</option>
-                                <option value="new">Hanya Produk Baru</option>
-                                <option value="existing">Hanya Sudah Terdaftar</option>
-                            </select>
+                            <div class="w-44">
+                                <x-admin.v2.select
+                                    id="prov_preview_status"
+                                    name="previewStatusFilter"
+                                    size="sm"
+                                    placeholder="Semua Status"
+                                    x-model="previewStatusFilter"
+                                    :searchable="false"
+                                    :options="[['value' => 'open', 'label' => 'Hanya OPEN'], ['value' => 'new', 'label' => 'Hanya Produk Baru'], ['value' => 'existing', 'label' => 'Hanya Sudah Terdaftar']]" />
+                            </div>
                         </div>
 
                         {{-- Quick Selection Buttons --}}
@@ -1480,8 +1501,8 @@
                         </div>
 
                         {{-- Table of Products --}}
-                        <div x-show="!previewLoading && !previewError">
-                            <table class="w-full text-left text-xs border-collapse">
+                        <div x-show="!previewLoading && !previewError" class="overflow-x-auto">
+                            <table class="w-full min-w-[780px] text-left text-xs border-collapse">
                                 <thead class="bg-slate-950/80 sticky top-0 z-10 border-b border-slate-800">
                                     <tr class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                                         <th class="py-3 px-4 w-10 text-center">

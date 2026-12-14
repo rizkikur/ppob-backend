@@ -2,7 +2,9 @@
 
 namespace App\Domain\Admin\Http\Controllers\User;
 
+use App\Domain\Admin\Http\Controllers\Concerns\ResolvesAdminView;
 use App\Domain\Admin\Http\Requests\AdjustUserBalanceRequest;
+use App\Domain\Admin\Http\Requests\UpdateUserPhoneRequest;
 use App\Domain\Admin\Http\Requests\UpdateUserTierRequest;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Admin\Services\AdminUserManagementService;
@@ -15,6 +17,8 @@ use Illuminate\View\View;
 
 class AdminUserController extends Controller
 {
+    use ResolvesAdminView;
+
     public function __construct(
         protected AdminUserManagementService $userService
     ) {}
@@ -32,10 +36,17 @@ class AdminUserController extends Controller
         ];
 
         $users = $this->userService->getUsersWithMetrics($filters, 15);
+
+        if ($request->ajax() || $request->header('X-Live-Refresh') === '1') {
+            return view($this->adminView('admin.users.components._user_table'), [
+                'users' => $users,
+            ]);
+        }
+
         $metrics = $this->userService->getUserSummaryMetrics();
         $tiers = UserTier::orderBy('id')->get();
 
-        return view('admin.users.index', [
+        return view($this->adminView('admin.users.index'), [
             'users' => $users,
             'metrics' => $metrics,
             'tiers' => $tiers,
@@ -56,7 +67,7 @@ class AdminUserController extends Controller
 
         $tiers = UserTier::orderBy('id')->get();
 
-        return view('admin.users.show', [
+        return view($this->adminView('admin.users.show'), [
             'user' => $user,
             'tiers' => $tiers,
         ]);
@@ -113,6 +124,29 @@ class AdminUserController extends Controller
     }
 
     /**
+     * Toggle email verification status of a user (for dev/admin support).
+     */
+    public function toggleEmailVerification(User $user): RedirectResponse
+    {
+        if (! $user->email) {
+            return redirect()
+                ->back()
+                ->with('error', "Pengguna {$user->name} belum memiliki alamat email.");
+        }
+
+        $isNowVerified = $user->email_verified_at === null;
+        $user->forceFill([
+            'email_verified_at' => $isNowVerified ? now() : null,
+        ])->save();
+
+        $statusText = $isNowVerified ? 'Terverifikasi' : 'Belum Terverifikasi';
+
+        return redirect()
+            ->back()
+            ->with('success', "Status verifikasi email {$user->email} diubah menjadi {$statusText}.");
+    }
+
+    /**
      * Update user tier / price level.
      */
     public function updateTier(User $user, UpdateUserTierRequest $request): RedirectResponse
@@ -129,6 +163,26 @@ class AdminUserController extends Controller
         return redirect()
             ->back()
             ->with('success', "Level tier pengguna {$user->name} berhasil diperbarui.");
+    }
+
+    /**
+     * Update user login phone number.
+     */
+    public function updatePhone(User $user, UpdateUserPhoneRequest $request): RedirectResponse
+    {
+        /** @var Admin $admin */
+        $admin = auth('admin')->user();
+
+        $updated = $this->userService->updateUserPhone(
+            user: $user,
+            newPhone: $request->validated('phone'),
+            admin: $admin,
+            reason: $request->validated('reason')
+        );
+
+        return redirect()
+            ->back()
+            ->with('success', "Nomor HP pengguna {$updated->name} berhasil diubah menjadi {$updated->phone}. Seluruh sesi login lama telah diakhiri.");
     }
 
     /**

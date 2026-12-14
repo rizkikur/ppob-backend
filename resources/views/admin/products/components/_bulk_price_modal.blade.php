@@ -21,55 +21,39 @@
             @csrf
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                    <label for="bulk_category_id" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                        Kategori Target
-                    </label>
-                    <select id="bulk_category_id"
-                            name="category_id"
-                            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-purple-500">
-                        <option value="">Semua Kategori</option>
-                        @foreach($categories as $cat)
-                            <option value="{{ $cat->id }}">{{ $cat->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
+                <x-admin.v2.select
+                    id="bulk_category_id"
+                    name="category_id"
+                    label="Kategori Target"
+                    placeholder="Semua Kategori"
+                    :options="$categories->map(fn ($cat) => ['value' => (string) $cat->id, 'label' => $cat->name])->values()->all()" />
 
-                <div>
-                    <label for="bulk_provider_id" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                        Provider Target
-                    </label>
-                    <select id="bulk_provider_id"
-                            name="provider_id"
-                            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-purple-500">
-                        <option value="">Semua Provider</option>
-                        @foreach($providers as $prov)
-                            <option value="{{ $prov->id }}">{{ $prov->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
+                <x-admin.v2.select
+                    id="bulk_provider_id"
+                    name="provider_id"
+                    label="Provider Target"
+                    placeholder="Semua Provider"
+                    :options="$providers->map(fn ($prov) => ['value' => (string) $prov->id, 'label' => $prov->name])->values()->all()" />
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                        Arah <span class="text-rose-400">*</span>
-                    </label>
-                    <select name="direction" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
-                        <option value="increase">Naikkan (+)</option>
-                        <option value="decrease">Turunkan (-)</option>
-                    </select>
-                </div>
+                <x-admin.v2.select
+                    id="bulk_direction"
+                    name="direction"
+                    label="Arah *"
+                    value="increase"
+                    :includeBlank="false"
+                    :searchable="false"
+                    :options="[['value' => 'increase', 'label' => 'Naikkan (+)'], ['value' => 'decrease', 'label' => 'Turunkan (-)']]" />
 
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                        Tipe Rumus <span class="text-rose-400">*</span>
-                    </label>
-                    <select name="adjustment_type" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
-                        <option value="fixed">Nominal Flat (Rp)</option>
-                        <option value="percentage">Persentase (%)</option>
-                    </select>
-                </div>
+                <x-admin.v2.select
+                    id="bulk_adjustment_type"
+                    name="adjustment_type"
+                    label="Tipe Rumus *"
+                    value="fixed"
+                    :includeBlank="false"
+                    :searchable="false"
+                    :options="[['value' => 'fixed', 'label' => 'Nominal Flat (Rp)'], ['value' => 'percentage', 'label' => 'Persentase (%)']]" />
 
                 <div>
                     <label for="bulk_amount" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">

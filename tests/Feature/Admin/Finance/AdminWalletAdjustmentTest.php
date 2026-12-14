@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin\Finance;
 use App\Domain\Admin\Enums\AdminRole;
 use App\Domain\Admin\Models\Admin;
 use App\Domain\Auth\Models\User;
+use App\Domain\Auth\Models\UserTier;
 use App\Domain\Wallet\Models\Wallet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -15,6 +16,7 @@ class AdminWalletAdjustmentTest extends TestCase
     use RefreshDatabase;
 
     private Admin $financeAdmin;
+
     private User $user;
 
     protected function setUp(): void
@@ -29,7 +31,7 @@ class AdminWalletAdjustmentTest extends TestCase
             'is_active' => true,
         ]);
 
-        $tier = \App\Domain\Auth\Models\UserTier::firstOrCreate(
+        $tier = UserTier::firstOrCreate(
             ['name' => 'regular'],
             ['label' => 'Regular', 'description' => 'Pengguna Regular']
         );
@@ -116,5 +118,29 @@ class AdminWalletAdjustmentTest extends TestCase
             'action' => 'finance.balance_adjusted',
             'target_id' => (string) $this->user->id,
         ]);
+    }
+
+    public function test_v2_adjustment_form_keeps_selected_user_outside_recent_list(): void
+    {
+        for ($index = 1; $index <= 20; $index++) {
+            User::create([
+                'user_tier_id' => $this->user->user_tier_id,
+                'name' => "Recent User {$index}",
+                'email' => "recent-{$index}@ppob.test",
+                'phone' => '08770000'.str_pad((string) $index, 4, '0', STR_PAD_LEFT),
+                'role' => 'user',
+                'is_active' => true,
+            ]);
+        }
+
+        $this->actingAs($this->financeAdmin, 'admin')
+            ->withSession([
+                'admin_2fa_verified' => true,
+                'auth.password_confirmed_at' => time(),
+            ])
+            ->get(route('admin.v2.finance.adjustments.create', ['user_id' => $this->user->id]))
+            ->assertOk()
+            ->assertSee('Mitra Warung Digital')
+            ->assertSee('Mitra Warung Digital (087712345678)');
     }
 }

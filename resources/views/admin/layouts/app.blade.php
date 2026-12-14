@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" class="h-full bg-slate-950 text-slate-100">
+<html lang="id" class="admin-theme h-full bg-slate-950 text-slate-100">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,6 +8,7 @@
 
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600,700" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -21,21 +22,21 @@
 
         {{-- Sidebar --}}
         <aside :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-               class="fixed inset-y-0 left-0 z-50 w-64 bg-slate-900 border-r border-slate-800 transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-auto lg:flex lg:flex-col lg:w-64 flex-shrink-0">
-            <div class="flex items-center justify-between h-16 px-6 border-b border-slate-800/80 bg-slate-900/50">
+               class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900 transition-transform duration-300 ease-in-out lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-dvh lg:self-start lg:translate-x-0">
+            <div class="flex h-16 shrink-0 items-center justify-between border-b border-slate-800/80 bg-slate-900/50 px-6">
                 <div class="flex items-center gap-3">
                     <div class="flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-600 text-white font-bold text-sm">
                         P
                     </div>
-                    <span class="text-base font-bold tracking-tight text-white">Backoffice</span>
+                    <span class="text-base font-semibold tracking-tight text-white">FillBill Backoffice</span>
                 </div>
-                <button class="lg:hidden text-slate-400 hover:text-white" @click="sidebarOpen = false">
+                <button type="button" aria-label="Tutup navigasi" class="lg:hidden text-slate-400 hover:text-white" @click="sidebarOpen = false">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
 
             {{-- Navigation Links --}}
-            <nav class="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
+            <nav id="admin-navigation" aria-label="Navigasi admin" class="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-4 py-4">
                 <a href="{{ route('admin.dashboard') }}"
                    class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium {{ request()->routeIs('admin.dashboard*') ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
@@ -82,11 +83,13 @@
                 </a>
 
                 {{-- Mitra B2B --}}
+                @can('manage-partners')
                 <a href="{{ route('admin.partners.index') }}"
                    class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium {{ request()->routeIs('admin.partners*') ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
                     <span>Mitra B2B</span>
                 </a>
+                @endcan
 
                 {{-- Pengguna Mobile Apps (Agen / Retail) --}}
                 <a href="{{ route('admin.users.index') }}"
@@ -106,6 +109,12 @@
                        class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium {{ request()->routeIs('admin.finance.topups*') ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
                         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         <span>Approval Top-Up</span>
+                    </a>
+
+                    <a href="{{ route('admin.finance.topup-destination.edit') }}"
+                       class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium {{ request()->routeIs('admin.finance.topup-destination.*') ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
+                        <svg aria-hidden="true" class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9l9-5 9 5H3zm2 4v4m5-4v4m4-4v4m5-4v4M3 21h18"/></svg>
+                        <span>Rekening Tujuan Top-Up</span>
                     </a>
 
                     {{-- Double-Entry Ledger --}}
@@ -134,10 +143,17 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                     <span>Audit Trail Log</span>
                 </a>
+
+                {{-- API Traffic Monitoring --}}
+                <a href="{{ route('admin.traffic.index') }}"
+                   class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium {{ request()->routeIs('admin.traffic*') ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/20' : 'text-slate-300 hover:bg-slate-800/60 hover:text-white' }}">
+                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    <span>API Traffic Monitor</span>
+                </a>
             </nav>
 
             {{-- Sidebar Footer --}}
-            <div class="p-4 border-t border-slate-800/80 bg-slate-900/40">
+            <div class="shrink-0 border-t border-slate-800/80 bg-slate-900/40 p-4">
                 <a href="{{ route('admin.profile') }}"
                    class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-300 hover:bg-slate-800/60 hover:text-white transition-colors">
                     <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
@@ -150,7 +166,7 @@
         <div class="flex-1 flex flex-col min-w-0">
             {{-- Topbar --}}
             <header class="h-16 bg-slate-900/60 backdrop-blur-md border-b border-slate-800 flex items-center justify-between px-4 sm:px-6 lg:px-8">
-                <button class="lg:hidden text-slate-400 hover:text-white" @click="sidebarOpen = true">
+                <button type="button" aria-label="Buka navigasi" aria-controls="admin-navigation" :aria-expanded="sidebarOpen" class="lg:hidden text-slate-400 hover:text-white" @click="sidebarOpen = true">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
 
@@ -191,7 +207,7 @@
             </header>
 
             {{-- Main Body --}}
-            <main id="admin-main-content" class="flex-1 p-4 sm:p-6 lg:p-8 transition-opacity duration-150">
+            <main id="admin-main-content" class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 transition-opacity duration-150">
                 {{-- Global Floating Corner Toast Notifications (Auto-dismiss in 3.5s) --}}
                 <div class="fixed top-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-[calc(100%-2.5rem)] sm:w-full pointer-events-none">
                     @if (session('success'))
@@ -256,6 +272,10 @@
             const prefetchCache = new Map();
             let hoverTimeout = null;
             let progressTimer = null;
+            let activePrefetchController = null;
+            let activePrefetchUrl = null;
+            let activePrefetchPromise = null;
+            let activeNavController = null;
 
             function startProgress() {
                 if (!progressBar) return;
@@ -301,24 +321,51 @@
                 }
             }
 
-            async function prefetch(url) {
+            async function prefetch(rawUrl) {
+                const url = new URL(rawUrl, window.location.origin).href;
                 if (prefetchCache.has(url)) {
                     const item = prefetchCache.get(url);
-                    if (Date.now() - item.time < 30000) return;
+                    if (Date.now() - item.time < 30000) return item.html;
                 }
-                try {
-                    const res = await fetch(url, {
-                        headers: { 'X-Seamless-Prefetch': '1', 'Accept': 'text/html' }
-                    });
-                    if (res.ok) {
-                        const html = await res.text();
-                        prefetchCache.set(url, { html, time: Date.now() });
+                if (activePrefetchUrl === url && activePrefetchPromise) {
+                    return activePrefetchPromise;
+                }
+                if (activePrefetchController) {
+                    activePrefetchController.abort();
+                }
+                const controller = new AbortController();
+                activePrefetchController = controller;
+                activePrefetchUrl = url;
+                activePrefetchPromise = (async () => {
+                    try {
+                        const res = await fetch(url, {
+                            headers: { 'X-Seamless-Prefetch': '1', 'Accept': 'text/html' },
+                            signal: controller.signal
+                        });
+                        if (res.ok && !res.redirected) {
+                            const html = await res.text();
+                            prefetchCache.set(url, { html, time: Date.now() });
+                            return html;
+                        }
+                    } catch (e) {}
+                    return null;
+                })().finally(() => {
+                    if (activePrefetchController === controller) {
+                        activePrefetchController = null;
+                        activePrefetchUrl = null;
+                        activePrefetchPromise = null;
                     }
-                } catch (e) {}
+                });
+                return activePrefetchPromise;
             }
 
             async function navigateTo(targetUrl, updateHistory = true) {
                 const url = new URL(targetUrl, window.location.origin).href;
+
+                if (activeNavController) {
+                    activeNavController.abort();
+                }
+                activeNavController = new AbortController();
 
                 window.dispatchEvent(new CustomEvent('seamless:before-swap'));
 
@@ -332,10 +379,20 @@
                     }
                 }
 
+                if (!html && activePrefetchUrl === url && activePrefetchPromise) {
+                    html = await activePrefetchPromise;
+                } else if (activePrefetchController && activePrefetchUrl !== url) {
+                    activePrefetchController.abort();
+                    activePrefetchController = null;
+                    activePrefetchUrl = null;
+                    activePrefetchPromise = null;
+                }
+
                 if (!html) {
                     try {
                         const res = await fetch(url, {
-                            headers: { 'X-Seamless-Navigation': '1', 'Accept': 'text/html' }
+                            headers: { 'X-Seamless-Navigation': '1', 'Accept': 'text/html' },
+                            signal: activeNavController.signal
                         });
                         
                         const prefix = "{{ config('admin.prefix', 'office') }}";
@@ -346,6 +403,7 @@
                         html = await res.text();
                         prefetchCache.set(url, { html, time: Date.now() });
                     } catch (e) {
+                        if (e.name === 'AbortError') return;
                         window.location.href = url;
                         return;
                     }
@@ -368,17 +426,28 @@
 
                 currentMain.style.opacity = '0.7';
                 setTimeout(() => {
+                    // Destroy old Alpine tree first before replacing DOM
+                    if (window.Alpine) {
+                        try {
+                            window.Alpine.destroyTree(currentMain);
+                        } catch (e) {}
+                    }
+
                     currentMain.innerHTML = newMain.innerHTML;
                     currentMain.className = newMain.className;
                     currentMain.style.opacity = '1';
 
-                    // Re-run inline scripts inside main
+                    // Re-run inline scripts inside main in global scope
                     const scripts = currentMain.querySelectorAll('script');
                     scripts.forEach(oldScript => {
-                        const newScript = document.createElement('script');
-                        Array.from(oldScript.attributes).forEach(attr => newScript.setAttribute(attr.name, attr.value));
-                        newScript.appendChild(document.createTextNode(oldScript.innerHTML));
-                        oldScript.parentNode.replaceChild(newScript, oldScript);
+                        const code = oldScript.textContent || oldScript.innerHTML;
+                        if (code && code.trim()) {
+                            try {
+                                (0, eval)(code);
+                            } catch (e) {
+                                console.error('Error executing inline script:', e);
+                            }
+                        }
                     });
 
                     // Re-initialize Alpine on the new main content
@@ -454,7 +523,7 @@
                 navigateTo(link.href, true);
             });
 
-            // 2. Pre-fetching on Hover
+            // 2. Pre-fetching on Intentional Hover (300ms delay agar tidak spam server saat cursor lewat)
             document.addEventListener('mouseover', (e) => {
                 const link = e.target.closest('a');
                 if (!isInternalAdminLink(link)) return;
@@ -463,7 +532,7 @@
                 clearTimeout(hoverTimeout);
                 hoverTimeout = setTimeout(() => {
                     prefetch(link.href);
-                }, 60);
+                }, 300);
             });
 
             document.addEventListener('mouseout', (e) => {
@@ -481,5 +550,92 @@
             window.Seamless = { navigateTo, prefetch };
         })();
     </script>
+
+    {{-- Global Alpine Confirmation Modal (replaces native window.confirm) --}}
+    <div x-data="{
+            open: false,
+            title: 'Konfirmasi Tindakan',
+            message: '',
+            confirmLabel: 'Ya, Lanjutkan',
+            onConfirm: null,
+            show(detail) {
+                this.title = detail?.title || 'Konfirmasi Tindakan';
+                this.message = detail?.message || 'Apakah Anda yakin ingin melanjutkan?';
+                this.confirmLabel = detail?.confirmLabel || 'Ya, Lanjutkan';
+                this.onConfirm = typeof detail?.onConfirm === 'function' ? detail.onConfirm : null;
+                this.open = true;
+            },
+            confirm() {
+                const cb = this.onConfirm;
+                this.open = false;
+                this.onConfirm = null;
+                if (cb) cb();
+            }
+         }"
+         @admin:confirm.window="show($event.detail)"
+         @keydown.escape.window="open = false"
+         x-show="open"
+         x-cloak
+         class="fixed inset-0 z-[9998] overflow-y-auto"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="admin-confirm-title">
+        <div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity" @click="open = false"></div>
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div x-transition:enter="ease-out duration-150"
+                 x-transition:enter-start="opacity-0 scale-95"
+                 x-transition:enter-end="opacity-100 scale-100"
+                 class="relative w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 p-6 shadow-2xl space-y-4">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <h3 id="admin-confirm-title" class="text-base font-bold text-white" x-text="title">Konfirmasi Tindakan</h3>
+                        <p class="text-xs text-slate-300 mt-1.5 leading-relaxed" x-text="message"></p>
+                    </div>
+                </div>
+                <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+                    <button type="button" @click="open = false"
+                            class="min-h-10 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-semibold transition-colors">
+                        Batal
+                    </button>
+                    <button type="button" @click="confirm()"
+                            class="min-h-10 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm shadow-indigo-600/25 transition-colors"
+                            x-text="confirmLabel">
+                        Ya, Lanjutkan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Global Alpine Toast Notification (replaces native window.alert) --}}
+    <div x-data="{
+            toasts: [],
+            add(detail) {
+                const id = Date.now() + Math.random();
+                const type = detail?.type || 'success';
+                const message = detail?.message || '';
+                if (!message) return;
+                this.toasts.push({ id, type, message });
+                setTimeout(() => {
+                    this.toasts = this.toasts.filter(t => t.id !== id);
+                }, 4000);
+            }
+         }"
+         @admin:toast.window="add($event.detail)"
+         class="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+        <template x-for="toast in toasts" :key="toast.id">
+            <div x-transition.opacity.duration.150ms
+                 class="pointer-events-auto p-3.5 rounded-2xl border shadow-2xl backdrop-blur-md flex items-start gap-3 text-xs font-medium"
+                 :class="toast.type === 'error'
+                    ? 'bg-slate-900/95 border-rose-500/30 text-rose-300'
+                    : 'bg-slate-900/95 border-emerald-500/30 text-emerald-300'">
+                <span class="flex-1 leading-relaxed" x-text="toast.message"></span>
+                <button type="button" @click="toasts = toasts.filter(t => t.id !== toast.id)" class="text-slate-400 hover:text-white shrink-0">✕</button>
+            </div>
+        </template>
+    </div>
 </body>
 </html>

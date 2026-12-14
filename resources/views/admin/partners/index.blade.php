@@ -25,7 +25,7 @@
 
     {{-- Summary Metric Bar --}}
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div class="bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
+        <div class="relative z-20 bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
             <div class="flex items-center justify-between">
                 <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Mitra Aktif</span>
                 <span class="p-1.5 bg-emerald-500/10 text-emerald-400 rounded-lg">
@@ -37,7 +37,7 @@
             </div>
         </div>
 
-        <div class="bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
+        <div class="relative z-20 bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
             <div class="flex items-center justify-between">
                 <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Deposit Mitra</span>
                 <span class="p-1.5 bg-indigo-500/10 text-indigo-400 rounded-lg">
@@ -49,7 +49,7 @@
             </div>
         </div>
 
-        <div class="bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
+        <div class="relative z-20 bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
             <div class="flex items-center justify-between">
                 <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Traffic API Hari Ini</span>
                 <span class="p-1.5 bg-blue-500/10 text-blue-400 rounded-lg">
@@ -61,7 +61,7 @@
             </div>
         </div>
 
-        <div class="bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
+        <div class="relative z-20 bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
             <div class="flex items-center justify-between">
                 <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Webhook Gagal</span>
                 <span class="p-1.5 {{ $metrics['failed_webhooks_count'] > 0 ? 'bg-rose-500/10 text-rose-400' : 'bg-slate-800 text-slate-400' }} rounded-lg">
@@ -75,32 +75,38 @@
     </div>
 
     {{-- Filter Bar --}}
-    <div class="bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
-        <form method="GET" action="{{ route('admin.partners.index') }}" class="flex flex-col sm:flex-row gap-3">
-            <div class="flex-1 relative">
-                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+    <div class="relative z-20 bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-2xl p-4">
+        <form method="GET" action="{{ route('admin.partners.index') }}" class="flex flex-col sm:flex-row sm:items-end gap-3">
+            <div class="flex-1 flex flex-col gap-gutter-xs">
+                <label for="partner_search" class="font-label text-label-sm text-on-surface-variant">Cari Mitra</label>
+                <div class="relative">
+                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-on-surface-variant">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+                    <input id="partner_search" type="text" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama mitra atau Public API Key..."
+                           class="w-full min-h-10 bg-surface border border-outline rounded-xl pl-10 pr-3.5 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors">
                 </div>
-                <input type="text" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Cari nama mitra atau Public API Key..."
-                       class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
             </div>
 
-            <div class="w-full sm:w-44">
-                <select name="status" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
-                    <option value="">Semua Status</option>
-                    <option value="active" {{ ($filters['status'] ?? '') === 'active' ? 'selected' : '' }}>Aktif</option>
-                    <option value="inactive" {{ ($filters['status'] ?? '') === 'inactive' ? 'selected' : '' }}>Suspended</option>
-                </select>
+            <div class="w-full sm:w-48">
+                <x-admin.v2.select
+                    id="partner_status"
+                    name="status"
+                    label="Status"
+                    placeholder="Semua Status"
+                    :value="(string) ($filters['status'] ?? '')"
+                    :searchable="false"
+                    :options="[['value' => 'active', 'label' => 'Aktif'], ['value' => 'inactive', 'label' => 'Suspended']]" />
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
                 <button type="submit"
-                        class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs rounded-xl transition-all shadow-md shadow-indigo-600/20">
+                        class="min-h-10 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm rounded-xl transition-colors shadow-sm shadow-indigo-600/20 inline-flex items-center justify-center">
                     Terapkan
                 </button>
                 @if(!empty($filters['search']) || !empty($filters['status']))
                     <a href="{{ route('admin.partners.index') }}"
-                       class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-xl transition-colors">
+                       class="min-h-10 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center">
                         Reset
                     </a>
                 @endif
@@ -184,7 +190,7 @@
                                         </a>
 
                                         <form action="{{ route('admin.partners.toggle', $partner) }}" method="POST" class="inline"
-                                              onsubmit="return confirm('Apakah Anda yakin ingin mengubah status mitra {{ $partner->name }}?');">
+                                              data-admin-confirm="Apakah Anda yakin ingin mengubah status mitra {{ $partner->name }}?">
                                             @csrf
                                             <button type="submit"
                                                     class="p-1.5 rounded-xl border {{ $partner->is_active ? 'border-rose-500/30 text-rose-400 hover:bg-rose-500/10' : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10' }} transition-colors"

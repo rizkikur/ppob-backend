@@ -7,15 +7,37 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TransactionExportJob extends Model
 {
+    public const TYPE_TRANSACTIONS = 'transactions';
+
+    public const TYPE_LEDGER = 'ledger';
+
+    public const TYPE_PROMOS = 'promos';
+
+    public const TYPE_TOPUPS = 'topups';
+
+    public const TYPE_RECONCILIATION = 'reconciliation';
+
+    public const TYPE_USERS = 'users';
+
+    public const TYPE_AUDIT_LOGS = 'audit_logs';
+
+    public const TYPE_TRAFFIC = 'traffic';
+
+    public const TYPE_PRODUCTS = 'products';
+
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_PROCESSING = 'processing';
+
     public const STATUS_COMPLETED = 'completed';
+
     public const STATUS_FAILED = 'failed';
 
     protected $table = 'transaction_export_jobs';
 
     protected $fillable = [
         'admin_id',
+        'export_type',
         'filename',
         'filters',
         'status',
@@ -94,6 +116,6 @@ class TransactionExportJob extends Model
             $i++;
         }
 
-        return round($bytes, 2) . ' ' . $units[$i];
+        return round($bytes, 2).' '.$units[$i];
     }
 }

@@ -4,6 +4,7 @@ namespace Tests\Feature\Wallet;
 
 use App\Domain\Auth\Models\User;
 use App\Domain\Auth\Models\UserTier;
+use App\Domain\Shared\Exceptions\BusinessException;
 use App\Domain\Shared\ValueObjects\Money;
 use App\Domain\Wallet\Drivers\FakeGatewayDriver;
 use App\Domain\Wallet\Models\TopupRequest;
@@ -194,7 +195,7 @@ class TopupWebhookTest extends TestCase
     /**
      * Admin dapat mengonfirmasi top-up transfer manual.
      */
-    public function test_admin_can_confirm_manual_transfer_topup(): void
+    public function test_historical_manual_topup_without_deadline_can_be_confirmed(): void
     {
         $topup = $this->topupService->createTopup(
             $this->user,
@@ -205,6 +206,7 @@ class TopupWebhookTest extends TestCase
         );
 
         $this->assertTrue($topup->isPending());
+        $topup->update(['expires_at' => null]);
 
         // Konfirmasi manual oleh admin
         $confirmed = $this->topupService->confirmManual($topup, $this->admin);
@@ -219,6 +221,21 @@ class TopupWebhookTest extends TestCase
         // Konfirmasi kedua kali tidak mendobel saldo
         $this->topupService->confirmManual($topup, $this->admin);
         $this->assertEquals(2500000, $this->walletService->getBalance($this->user)->toCents());
+    }
+
+    public function test_legacy_confirmation_cannot_bypass_bank_verification(): void
+    {
+        $topup = $this->topupService->createTopup(
+            $this->user,
+            Money::fromCents(2500000),
+            'manual_transfer',
+            null,
+            'TOPUP-MANUAL-REQUIRES-BANK-VERIFICATION'
+        );
+
+        $this->expectException(BusinessException::class);
+        $this->expectExceptionMessage('Verifikasi mutasi bank melalui Finance.');
+        $this->topupService->confirmManual($topup, $this->admin);
     }
 
     /**
@@ -253,4 +270,3 @@ class TopupWebhookTest extends TestCase
         $this->assertEquals(0, WalletMutation::where('reference_type', WalletMutation::REF_TOPUP)->where('reference_id', $topup->id)->count());
     }
 }
-

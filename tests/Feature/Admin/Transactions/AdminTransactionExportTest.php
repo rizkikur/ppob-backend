@@ -24,8 +24,11 @@ class AdminTransactionExportTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private Admin $otherAdmin;
+
     private User $user;
+
     private Product $product;
 
     protected function setUp(): void
@@ -202,6 +205,13 @@ class AdminTransactionExportTest extends TestCase
         $downloadResponse = $this->get(route('admin.transactions.export.download', $exportJob));
         $downloadResponse->assertStatus(200);
         $downloadResponse->assertHeader('Content-Disposition', 'attachment; filename=completed-export.csv');
+
+        $v2Download = route('admin.v2.transactions.export.download', $exportJob);
+        $this->getJson(route('admin.v2.transactions.export.status', $exportJob))
+            ->assertOk()->assertJsonPath('job.download_url', $v2Download);
+        $this->getJson(route('admin.v2.transactions.export.recent'))
+            ->assertOk()->assertJsonPath('jobs.0.download_url', $v2Download);
+        $this->get($v2Download)->assertOk()->assertDownload('completed-export.csv');
     }
 
     public function test_other_admin_cannot_download_unauthorized_export_file(): void
@@ -246,5 +256,39 @@ class AdminTransactionExportTest extends TestCase
 
         $this->assertFalse(Storage::disk('local')->exists('exports/expired.csv'));
         $this->assertDatabaseMissing('transaction_export_jobs', ['id' => $expiredJob->id]);
+    }
+
+    public function test_v2_async_export_route_dispatches_job_and_sync_export_param_is_retired(): void
+    {
+        Queue::fake();
+
+        $this->actingAs($this->admin, 'admin');
+
+        // 1. Jalur sinkron ?export=csv tidak lagi men-stream CSV secara sinkron
+        $syncResponse = $this->get(route('admin.v2.transactions.index', ['export' => 'csv']));
+        $syncResponse->assertStatus(200);
+        $this->assertStringContainsString('text/html', (string) $syncResponse->headers->get('Content-Type'));
+        $syncResponse->assertDontSee('?export=csv', false);
+        $syncResponse->assertSee('startAsyncExport()', false);
+        $syncResponse->assertSee('Aktifkan refresh otomatis')->assertDontSee('new EventSource(', false);
+
+        // 2. Jalur asinkron V2 menjadwalkan ExportTransactionsJob
+        $asyncResponse = $this->postJson(route('admin.v2.transactions.export.async'), [
+            'date_start' => now()->toDateString(),
+            'date_end' => now()->toDateString(),
+        ]);
+
+        $asyncResponse->assertStatus(202)
+            ->assertJson([
+                'success' => true,
+                'job' => [
+                    'status' => 'pending',
+                ],
+            ]);
+
+        $jobId = $asyncResponse->json('job.id');
+        $this->assertTrue(TransactionExportJob::findOrFail($jobId)->filters['_exact_search']);
+
+        Queue::assertPushed(ExportTransactionsJob::class);
     }
 }

@@ -38,16 +38,13 @@
 
         {{-- 1. Select User / Partner --}}
         <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Pilih Pengguna atau Mitra B2B <span class="text-rose-400">*</span></label>
-            <select name="user_id" required
-                    class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                <option value="">-- Pilih Akun Penerima Penyesuaian Saldo --</option>
-                @foreach($users as $u)
-                    <option value="{{ $u->id }}" {{ (old('user_id') == $u->id || ($selectedUser && $selectedUser->id == $u->id)) ? 'selected' : '' }}>
-                        {{ $u->name }} ({{ $u->email ?: $u->phone }}) &bull; Saldo Saat Ini: {{ $u->wallet ? $u->wallet->balance()->format() : 'Rp 0' }}
-                    </option>
-                @endforeach
-            </select>
+            <x-admin.v2.select
+                id="adjustment_user_id"
+                name="user_id"
+                label="Pilih Pengguna atau Mitra B2B *"
+                placeholder="-- Pilih Akun Penerima Penyesuaian Saldo --"
+                :value="(string) old('user_id', $selectedUser?->id ?? '')"
+                :options="$users->map(fn ($u) => ['value' => (string) $u->id, 'label' => $u->name.' ('.($u->email ?: $u->phone).') • Saldo Saat Ini: '.($u->wallet ? $u->wallet->balance()->format() : 'Rp 0')])->values()->all()" />
             @error('user_id') <p class="text-xs text-rose-400 mt-1">{{ $message }}</p> @enderror
         </div>
 

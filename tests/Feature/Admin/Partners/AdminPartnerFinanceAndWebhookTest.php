@@ -22,7 +22,9 @@ class AdminPartnerFinanceAndWebhookTest extends TestCase
     use RefreshDatabase;
 
     private Admin $admin;
+
     private Partner $partner;
+
     private Product $product;
 
     protected function setUp(): void
@@ -30,10 +32,10 @@ class AdminPartnerFinanceAndWebhookTest extends TestCase
         parent::setUp();
 
         $this->admin = Admin::create([
-            'name' => 'Finance Admin',
+            'name' => 'Super Admin',
             'email' => 'finance@ppob.test',
             'password' => Hash::make('password123'),
-            'role' => AdminRole::FINANCE_ADMIN,
+            'role' => AdminRole::SUPER_ADMIN,
             'is_active' => true,
         ]);
 

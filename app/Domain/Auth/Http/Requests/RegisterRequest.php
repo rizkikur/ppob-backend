@@ -15,15 +15,8 @@ class RegisterRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:100'],
-            'phone' => ['required', 'string', 'regex:/^\+62[0-9]{9,13}$/'],
+            'phone' => ['required', 'string', 'regex:/^(\+62|0)8[0-9]{8,12}$/'],
             'email' => ['sometimes', 'nullable', 'email', 'max:150'],
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'phone.regex' => 'Format nomor telepon tidak valid. Gunakan format E.164 (contoh: +6281234567890)',
         ];
     }
 }

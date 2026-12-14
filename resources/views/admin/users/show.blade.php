@@ -21,12 +21,20 @@
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {{ $user->is_verified ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' : 'bg-slate-800 text-slate-400 border border-slate-700' }}">
                         {{ $user->is_verified ? 'KYC Terverifikasi' : 'Belum KYC' }}
                     </span>
+                    @if($user->email)
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {{ $user->email_verified_at ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-300 border border-amber-500/20' }}">
+                            {{ $user->email_verified_at ? 'Email Terverifikasi' : 'Email Belum Verifikasi' }}
+                        </span>
+                    @endif
                 </h1>
             </div>
             <p class="text-xs text-slate-400 mt-1">
                 ID Pengguna: <span class="font-mono text-slate-300">#{{ $user->id }}</span> &bull;
                 Terdaftar: <span class="text-slate-300">{{ $user->created_at->format('d M Y H:i') }}</span> &bull;
                 Handphone: <span class="font-mono text-indigo-300">{{ $user->phone }}</span>
+                @if($user->email)
+                    &bull; Email: <span class="text-slate-300">{{ $user->email }}</span>
+                @endif
             </p>
         </div>
 
@@ -63,7 +71,7 @@
 
             {{-- Toggle KYC Form --}}
             <form action="{{ route('admin.users.toggle_kyc', $user) }}" method="POST" class="inline"
-                  onsubmit="return confirm('Apakah Anda yakin ingin {{ $user->is_verified ? 'membatalkan status verifikasi KYC' : 'menyetujui verifikasi identitas (KYC)' }} pengguna {{ $user->name }}?');">
+                  data-admin-confirm="Apakah Anda yakin ingin {{ $user->is_verified ? 'membatalkan status verifikasi KYC' : 'menyetujui verifikasi identitas (KYC)' }} pengguna {{ $user->name }}?">
                 @csrf
                 <button type="submit"
                         class="px-3 py-2 {{ $user->is_verified ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30' }} font-semibold text-xs rounded-xl transition-all flex items-center gap-1.5">
@@ -77,9 +85,24 @@
                 </button>
             </form>
 
+            {{-- Toggle Email Verification Form --}}
+            @if($user->email)
+                <form action="{{ route('admin.users.toggle_email_verification', $user) }}" method="POST" class="inline">
+                    @csrf
+                    <button type="submit"
+                            class="px-3 py-2 {{ $user->email_verified_at ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' }} font-semibold text-xs rounded-xl transition-all flex items-center gap-1.5">
+                        @if($user->email_verified_at)
+                            <span>Batalkan Verifikasi Email</span>
+                        @else
+                            <span>Verifikasi Email</span>
+                        @endif
+                    </button>
+                </form>
+            @endif
+
             {{-- Toggle Suspend Form --}}
             <form action="{{ route('admin.users.toggle', $user) }}" method="POST" class="inline"
-                  onsubmit="return confirm('Apakah Anda yakin ingin {{ $user->is_active ? 'menangguhkan (suspend)' : 'membuka suspend' }} akun pengguna {{ $user->name }}?');">
+                  data-admin-confirm="Apakah Anda yakin ingin {{ $user->is_active ? 'menangguhkan (suspend)' : 'membuka suspend' }} akun pengguna {{ $user->name }}?">
                 @csrf
                 <button type="submit"
                         class="px-3 py-2 {{ $user->is_active ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' }} font-semibold text-xs rounded-xl transition-all flex items-center gap-1.5">
@@ -163,6 +186,13 @@
                 <div class="flex items-center justify-between">
                     <span class="text-slate-400">Role Sistem:</span>
                     <span class="font-mono text-slate-200 uppercase">{{ $user->role ?? 'user' }}</span>
+                </div>
+                <div class="pt-2 mt-2 border-t border-slate-800 flex items-center justify-between">
+                    <span class="text-slate-400">No. HP:</span>
+                    <button type="button" @click="$dispatch('open-phone-modal')"
+                            class="text-indigo-400 hover:text-indigo-300 font-semibold underline">
+                        Ubah No. HP
+                    </button>
                 </div>
             </div>
         </div>
@@ -304,5 +334,6 @@
     @include('admin.users.modals._adjust_balance_modal')
     @include('admin.users.modals._update_tier_modal')
     @include('admin.users.modals._reset_pin_modal')
+    @include('admin.users.modals._update_phone_modal')
 </div>
 @endsection

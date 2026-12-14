@@ -10,8 +10,8 @@ class OperatorSeeder extends Seeder
 {
     public function run(): void
     {
-        $pulsaCategory = ProductCategory::where('slug', 'pulsa')->first();
-        $emoneyCategory = ProductCategory::where('slug', 'e-money')->first();
+        $pulsaCategory = ProductCategory::where('code', 'pulsa')->first();
+        $emoneyCategory = ProductCategory::where('code', 'e-money')->first();
 
         $operators = [
             [

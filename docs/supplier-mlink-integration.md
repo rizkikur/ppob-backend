@@ -6,12 +6,14 @@ Dokumen ini menjelaskan arsitektur, alur transaksi, spesifikasi API, pemetaan Re
 
 ## 1. Ringkasan & Arsitektur Koneksi
 
-- **Nama Supplier / Provider**: M-Link Gateway (Xymetri)
+- **Nama Supplier / Provider**: M-Link Gateway (Xymetri). Profil QA menampilkannya sebagai **M-Link Dev**.
 - **Kode Provider di Sistem**: `mlink`
 - **Driver Class**: `App\Domain\Ppob\Drivers\MLinkGatewayDriver`
 - **Protokol**: HTTP POST over TLS (JSON)
+- **CA untuk lingkungan dev**: Bila PHP tidak memakai certificate store sistem, atur `PPOB_MLINK_CA_BUNDLE` ke path PEM CA tepercaya, atau set `ca_bundle` pada konfigurasi supplier M-Link setempat. Laravel tetap memverifikasi sertifikat dan hostname.
 - **Header HTTP**: `Content-Type: application/json`
 - **URL Endpoint**: `http(s)://endpoint_url:[port]/json`
+- **Profil lokal QA Routing** di port `8000` memakai database `fillbill_routing_qa`. `MLinkDevSeeder` menyiapkan `TSEL5K` → `TS5L3` dan `TSEL10K` → `TS10L3`. SKU sandbox di instance ini tetap menuju Development. Mockup Flutter dan uji beban memakai Development di port `8001`. Lihat [peta profil QA](STAGING.md#dua-profil-qa-lokal).
 - **Model Transaksi**: Hybrid Synchronous & Asynchronous:
   - **Synchronous**: Jawaban instan FINAL berupa `SUCCESS` (RC: `000`) atau `FAILED` (RC selain `000` dan `030`).
   - **Asynchronous**: Status `PENDING` (RC: `030`). Transaksi diproses di sisi biller operator. Hasil akhir diterima melalui **Webhook Callback** atau pengecekan berkala via API **Cek Status**.
@@ -216,4 +218,31 @@ Berdasarkan dokumen QA supplier, nomor-nomor berikut digunakan untuk pengujian o
 3. **Penyelarasan Error Transaksi**:
    Ketika M-Link Gateway mengembalikan respon gagal atau pending, `ProviderErrorMappingService` mencocokkan field `body.rc` dengan database `provider_error_mappings`. Hasil mapping menentukan apakah sistem melakukan retry/failover (`is_retryable = true`) atau mengembalikan pesan kegagalan ramah pengguna kepada pelanggan.
 4. **Webhook Callback**:
-   M-Link Gateway mengirimkan callback notifikasi ke endpoint `/api/callback/mlink`. `WebhookController` memverifikasi signature dan memperbarui status transaksi menjadi `SUCCESS` atau `FAILED` beserta pencatatan serial number.
+   FillBill menerima callback di `/api/callback/mlink` dan mencocokkan `header.req_id` atau `req_id` dengan transaksi supplier terkait. Callback menjadwalkan `CekStatus` memakai referensi itu. Status akhir, SN, dan refund mengikuti hasil `CekStatus` dari M-Link.
+
+---
+
+## 8. Automation Testing CLI & Standarisasi `req_id`
+
+### A. Artisan Command Otomasi (`ppob:test-mlink`)
+Untuk memvalidasi integrasi secara cepat dan menyeluruh, jalankan:
+```bash
+# Uji seluruh skenario M-Link dalam Mode Simulasi QA Sandbox (Default)
+php artisan ppob:test-mlink
+
+# Hit HTTP sungguhan secara live/real-time ke endpoint server M-Link
+php artisan ppob:test-mlink --live
+
+# Filter per kategori produk
+php artisan ppob:test-mlink --scenario=pulsa
+php artisan ppob:test-mlink --scenario=pln
+php artisan ppob:test-mlink --scenario=ewallet
+php artisan ppob:test-mlink --scenario=balance
+```
+
+### B. Standarisasi `req_id` (Maksimal 20 Karakter)
+M-Link membatasi panjang string field `req_id` **maksimal 20 karakter**. Sistem menggunakan generator terpusat `App\Domain\Shared\Services\ReferenceGenerator`:
+- Format: `[PREFIX (3 char)] + [MIKRODETIK (13 char)] + [SEQUENCE (4 char: 0000-9999)]` = **Tepat 20 Karakter**.
+- Kapasitas: 10.000 transaksi/mikrodetik tanpa duplikasi ID (*Zero Collision*).
+- Panduan lengkap pengujian dapat dilihat di [mlink-automation-testing-guide.md](file:///c:/Users/R/Documents/project%20baru/laravel-project/docs/mlink-automation-testing-guide.md).
+

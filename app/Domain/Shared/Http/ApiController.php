@@ -45,9 +45,9 @@ abstract class ApiController extends BaseController
         return ApiResponse::noContent();
     }
 
-    protected function paginated(LengthAwarePaginator $paginator, callable $transformer): JsonResponse
+    protected function paginated(LengthAwarePaginator $paginator, callable $transformer, array $additionalMeta = []): JsonResponse
     {
-        return ApiResponse::paginated($paginator, $transformer);
+        return ApiResponse::paginated($paginator, $transformer, $additionalMeta);
     }
 
     protected function error(

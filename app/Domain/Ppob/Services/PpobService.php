@@ -3,6 +3,9 @@
 namespace App\Domain\Ppob\Services;
 
 use App\Domain\Ppob\Contracts\PpobProviderInterface;
+use App\Domain\Ppob\Drivers\MLinkGatewayDriver;
+use App\Domain\Ppob\Drivers\SandboxDriver;
+use App\Domain\Ppob\Models\ProductSupplierRoute;
 use App\Domain\Product\Models\Product;
 use App\Domain\Product\Models\Provider;
 use App\Domain\Shared\Exceptions\BusinessException;
@@ -25,13 +28,24 @@ class PpobService
      */
     public function inquiry(Product $product, string $customerNumber, ?Provider $provider = null): array
     {
-        $actualProvider = $provider ?? $product->provider;
+        $actualProvider = $provider;
+        if (! $actualProvider) {
+            try {
+                $route = app(SupplierRoutingService::class)->resolve($product);
+                $actualProvider = $route->provider;
+            } catch (\Throwable) {
+                $actualProvider = $product->provider;
+            }
+        }
         if (! $actualProvider) {
             $product->loadMissing('provider');
             $actualProvider = $product->provider;
         }
 
         $driver = $this->resolveDriver($product, $actualProvider);
+        if ($driver instanceof SandboxDriver) {
+            return $driver->inquiry($customerNumber, $product->sku_code);
+        }
         $providerCode = $actualProvider?->code ?? 'default';
 
         $cb = $this->getCircuitBreaker();
@@ -40,7 +54,9 @@ class PpobService
         }
 
         try {
-            $result = $driver->inquiry($customerNumber, $product->sku_code);
+            $result = $driver instanceof MLinkGatewayDriver
+                ? $driver->inquiry($customerNumber, $this->resolveSupplierSku($product, $actualProvider), $actualProvider)
+                : $driver->inquiry($customerNumber, $product->sku_code);
             $cb->recordSuccess($providerCode);
 
             return $result;
@@ -69,6 +85,9 @@ class PpobService
         }
 
         $driver = $this->resolveDriver($product, $actualProvider);
+        if ($driver instanceof SandboxDriver) {
+            return $driver->pay($customerNumber, $product->sku_code, $amount, $transactionRef);
+        }
         $providerCode = $actualProvider?->code ?? 'default';
 
         $cb = $this->getCircuitBreaker();
@@ -77,7 +96,11 @@ class PpobService
         }
 
         try {
-            $result = $driver->pay($customerNumber, $product->sku_code, $amount, $transactionRef);
+            $supplierSku = $this->resolveSupplierSku($product, $actualProvider);
+
+            $result = $driver instanceof MLinkGatewayDriver
+                ? $driver->pay($customerNumber, $supplierSku, $amount, $transactionRef, $actualProvider)
+                : $driver->pay($customerNumber, $supplierSku, $amount, $transactionRef);
 
             if (($result['status'] ?? '') === 'failed') {
                 $cb->recordFailure($providerCode);
@@ -99,7 +122,9 @@ class PpobService
     {
         $driver = $this->resolveDriver($product, $provider);
 
-        return $driver->checkStatus($providerRef);
+        return $driver instanceof MLinkGatewayDriver
+            ? $driver->checkStatus($providerRef, $provider ?? $product->provider)
+            : $driver->checkStatus($providerRef);
     }
 
     /**
@@ -145,6 +170,7 @@ class PpobService
             'pdam' => 'PdamDriver',
             'mlink' => 'MLinkGatewayDriver',
             'mlink_gateway' => 'MLinkGatewayDriver',
+            SandboxDriver::PROVIDER_CODE => SandboxDriver::class,
         ];
 
         $code = strtolower(trim($providerCode));
@@ -153,13 +179,27 @@ class PpobService
         return $this->resolveDriverByName($driverName, $providerCode);
     }
 
+    private function resolveSupplierSku(Product $product, ?Provider $provider): string
+    {
+        if (! $provider) {
+            return $product->sku_code;
+        }
+
+        $route = ProductSupplierRoute::where('product_id', $product->id)
+            ->where('provider_id', $provider->id)
+            ->where('is_active', true)
+            ->first();
+
+        return $route?->supplier_sku ?: $product->sku_code;
+    }
+
     private function resolveDriverByName(string $driverName, string $displayName): PpobProviderInterface
     {
         $driverClass = str_starts_with($driverName, 'App\\')
             ? $driverName
             : 'App\\Domain\\Ppob\\Drivers\\'.$driverName;
 
-        if (! class_exists($driverClass)) {
+        if (! SandboxDriver::allows($driverName) || ! class_exists($driverClass)) {
             throw BusinessException::providerUnavailable($displayName);
         }
 
